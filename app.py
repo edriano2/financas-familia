@@ -2126,22 +2126,20 @@ elif menu_ativo == "🧾 Extrato":
                 cls_val = "rec" if eh_rec else "desp"
 
                 blocos_tx.append(
-                    f"""
-                    <div class="mb-tx-card">
-                        <div class="mb-tx-left">
-                            <div class="mb-tx-icon" style="background:{bg_ic}; color:{cor_ic};">{icone}</div>
-                            <div class="mb-tx-body">
-                                <div class="mb-tx-title">{desc_safe}</div>
-                                <div class="mb-tx-sub">
-                                    <span class="mb-tag-cat">{cat_sub_safe}</span>
-                                    <span class="mb-tag-user">👤 {tit_safe}</span>
-                                    <span class="mb-tag-conta"><img src="{logo_tx_uri}" class="mb-bank-img-sm"/> {conta_safe}</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="mb-tx-val {cls_val}">{sinal} {formatar_brl(r['valor'], ocultar_valores)}</div>
-                    </div>
-                    """
+                    f'<div class="mb-tx-card">'
+                    f'<div class="mb-tx-left">'
+                    f'<div class="mb-tx-icon" style="background:{bg_ic}; color:{cor_ic};">{icone}</div>'
+                    f'<div class="mb-tx-body">'
+                    f'<div class="mb-tx-title">{desc_safe}</div>'
+                    f'<div class="mb-tx-sub">'
+                    f'<span class="mb-tag-cat">{cat_sub_safe}</span>'
+                    f'<span class="mb-tag-user">👤 {tit_safe}</span>'
+                    f'<span class="mb-tag-conta"><img src="{logo_tx_uri}" class="mb-bank-img-sm"/> {conta_safe}</span>'
+                    f'</div>'
+                    f'</div>'
+                    f'</div>'
+                    f'<div class="mb-tx-val {cls_val}">{sinal} {formatar_brl(r["valor"], ocultar_valores)}</div>'
+                    f'</div>'
                 )
             st.markdown("".join(blocos_tx), unsafe_allow_html=True)
 
