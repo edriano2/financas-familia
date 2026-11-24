@@ -298,7 +298,7 @@ def carregar_dados() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataF
         df_cartoes["dia_fechamento"] = pd.to_numeric(df_cartoes["dia_fechamento"], errors="coerce").fillna(4).astype(int)
         df_cartoes["dia_vencimento"] = pd.to_numeric(df_cartoes["dia_vencimento"], errors="coerce").fillna(11).astype(int)
 
-    hora_sync = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+    hora_sync = datetime.now().strftime("%d/%m %H:%M:%S")
     return df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes, hora_sync
 
 
