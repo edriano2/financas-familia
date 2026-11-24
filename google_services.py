@@ -664,3 +664,24 @@ def salvar_cartoes_tabela(df_cartoes_novo: pd.DataFrame):
     _executar_com_retry(lambda: ws.clear())
     _executar_com_retry(lambda: ws.update(values=linhas, range_name="A1", value_input_option="RAW"))
     st.cache_data.clear()
+
+
+def salvar_categorias_tabela(df_cat_novo: pd.DataFrame):
+    cols = ABAS_PADRAO["Categorias"]
+    df_clean = df_cat_novo.copy() if df_cat_novo is not None else pd.DataFrame(columns=cols)
+    for c in cols:
+        if c not in df_clean.columns:
+            df_clean[c] = "Geral" if c == "subcategoria" else ("Despesa" if c == "tipo" else "")
+    df_clean["categoria"] = df_clean["categoria"].astype(str).str.strip()
+    df_clean["subcategoria"] = df_clean["subcategoria"].astype(str).str.strip().replace("", "Geral")
+    df_clean["tipo"] = df_clean["tipo"].astype(str).str.strip().replace("", "Despesa")
+    df_clean = df_clean[df_clean["categoria"] != ""][cols].drop_duplicates(subset=["categoria", "subcategoria"], keep="last").reset_index(drop=True)
+
+    sheet = _abrir_planilha()
+    ws = _executar_com_retry(lambda: sheet.worksheet("Categorias"))
+    linhas = [cols]
+    for _, r in df_clean.iterrows():
+        linhas.append([r["categoria"], r["subcategoria"], r["tipo"]])
+    _executar_com_retry(lambda: ws.clear())
+    _executar_com_retry(lambda: ws.update("A1", linhas, value_input_option="RAW"))
+    carregar_dados.clear()

@@ -12,6 +12,7 @@ from google_services import (
     inferir_instituicao_por_nome,
     reescrever_lancamentos,
     salvar_cartoes_tabela,
+    salvar_categorias_tabela,
     salvar_lancamentos,
     salvar_membros_tabela,
     salvar_novas_regras,
@@ -425,10 +426,14 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             box-shadow: var(--shadow-card) !important;
         }}
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-main-menu-anchor) div[data-testid="stSegmentedControl"] > div {{
+            display: flex !important;
+            flex-direction: row !important;
             flex-wrap: nowrap !important;
             overflow-x: auto !important;
+            -webkit-overflow-scrolling: touch;
             scrollbar-width: none;
-            gap: 5px !important;
+            gap: 6px !important;
+            padding-bottom: 2px;
         }}
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-main-menu-anchor) div[data-testid="stSegmentedControl"] > div::-webkit-scrollbar {{
             display: none;
@@ -1166,11 +1171,40 @@ def renderizar_cabecalho_unificado(qtd_lanc: int, nome_usr: str, perfil_usr: str
 def renderizar_barra_menus(perfil_usr: str) -> str:
     p_norm = str(perfil_usr or "").strip().lower()
     if p_norm in ("administrador", "admin"):
-        opcoes_menu = ["📊 Gráficos", "➕ Lançar", "🧾 Extrato", "💳 Cartões", "🎯 Metas", "👥 Usuários"]
+        opcoes_menu = [
+            "📊 Gráficos",
+            "➕ Lançar",
+            "🧾 Extrato",
+            "💳 Cartões",
+            "🎯 Metas",
+            "🏷️ Categorias",
+            "🔀 De-Para",
+            "👨‍👩‍👧 Membros",
+            "👥 Usuários",
+        ]
     elif p_norm in ("membro", "editor", "usuário", "usuario"):
-        opcoes_menu = ["📊 Gráficos", "➕ Lançar", "🧾 Extrato", "💳 Cartões", "🎯 Metas", "🔑 Senha"]
+        opcoes_menu = [
+            "📊 Gráficos",
+            "➕ Lançar",
+            "🧾 Extrato",
+            "💳 Cartões",
+            "🎯 Metas",
+            "🏷️ Categorias",
+            "🔀 De-Para",
+            "👨‍👩‍👧 Membros",
+            "🔑 Senha",
+        ]
     else:
-        opcoes_menu = ["📊 Gráficos", "🧾 Extrato", "💳 Cartões", "🎯 Metas", "🔑 Senha"]
+        opcoes_menu = [
+            "📊 Gráficos",
+            "🧾 Extrato",
+            "💳 Cartões",
+            "🎯 Metas",
+            "🏷️ Categorias",
+            "🔀 De-Para",
+            "👨‍👩‍👧 Membros",
+            "🔑 Senha",
+        ]
 
     if "menu_principal_ativo" not in st.session_state or st.session_state["menu_principal_ativo"] not in opcoes_menu:
         st.session_state["menu_principal_ativo"] = opcoes_menu[0]
@@ -1842,6 +1876,614 @@ def renderizar_secao_metas_e_config(
                         salvar_regras_tabela(df_regras.drop(index=idx_r).reset_index(drop=True))
                         prog.progress(100, text="Removido!")
                         st.session_state["feedback_operacao"] = f"Regra '{kw_r}' excluída!"
+                        st.rerun()
+
+
+def renderizar_secao_cartoes(
+    df_cartoes: pd.DataFrame,
+    lista_titulares: list[str],
+    ocultar_valores: bool,
+    somente_leitura: bool = False,
+):
+    with st.container(border=True):
+        st.markdown(
+            '<div class="mb-card-header"><span class="mb-card-title">💳 Cartões de Crédito</span>'
+            '<span class="mb-card-badge">Criar • Editar • Excluir</span></div>',
+            unsafe_allow_html=True,
+        )
+
+        if not df_cartoes.empty:
+            for idx_c, rc in df_cartoes.iterrows():
+                nome_c = str(rc["cartao"]).strip()
+                inst_c = str(rc.get("instituicao", "") or "").strip() or inferir_instituicao_por_nome(nome_c)
+                logo_c_uri, _ = gerar_logo_instituicao_uri(inst_c)
+                tit_c = str(rc["titular"]).strip()
+                lim_c = float(rc["limite_total"])
+                fech_c = int(rc["dia_fechamento"])
+                venc_c = int(rc["dia_vencimento"])
+
+                if somente_leitura:
+                    st.markdown(
+                        f"""
+                        <div style="display:flex; align-items:center; gap:10px; padding:6px 0; border-bottom:1px solid var(--mobills-row-line);">
+                            <img src="{logo_c_uri}" class="mb-bank-img" alt="{html.escape(inst_c)}"/>
+                            <div style="min-width:0;">
+                                <div class="mb-cc-name">{html.escape(nome_c)} • <span style="font-weight:600; opacity:0.8;">{html.escape(inst_c)}</span></div>
+                                <div class="mb-cc-dates">👤 {html.escape(tit_c)} • Limite: {formatar_brl(lim_c, ocultar_valores)} • Fecha {fech_c:02d} / Vence {venc_c:02d}</div>
+                            </div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    c_info, c_edit, c_del = st.columns([3.8, 0.9, 1.0])
+                    with c_info:
+                        st.markdown(
+                            f"""
+                            <span class="mb-inline-row"></span>
+                            <div style="display:flex; align-items:center; gap:10px; padding:4px 0;">
+                                <img src="{logo_c_uri}" class="mb-bank-img" alt="{html.escape(inst_c)}"/>
+                                <div style="min-width:0;">
+                                    <div class="mb-cc-name">{html.escape(nome_c)} • <span style="font-weight:600; opacity:0.8;">{html.escape(inst_c)}</span></div>
+                                    <div class="mb-cc-dates">👤 {html.escape(tit_c)} • Limite: {formatar_brl(lim_c, ocultar_valores)} • Fecha {fech_c:02d} / Vence {venc_c:02d}</div>
+                                </div>
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
+                    with c_edit:
+                        if st.button("✏️", key=f"edit_cartao_btn_{idx_c}", help=f"Editar {nome_c}"):
+                            st.session_state["edit_cartao_idx"] = idx_c
+                            st.rerun()
+                    with c_del:
+                        if st.button("🗑️", key=f"del_cartao_btn_{idx_c}", help=f"Excluir {nome_c}"):
+                            prog = st.progress(50, text=f"Removendo {nome_c}...")
+                            df_cartoes_rest = df_cartoes.drop(index=idx_c).reset_index(drop=True)
+                            salvar_cartoes_tabela(df_cartoes_rest)
+                            if st.session_state.get("edit_cartao_idx") == idx_c:
+                                st.session_state.pop("edit_cartao_idx", None)
+                            prog.progress(100, text="Cartão removido!")
+                            st.session_state["feedback_operacao"] = f"Cartão '{nome_c}' excluído!"
+                            st.rerun()
+
+        if somente_leitura:
+            st.caption("Seu perfil está em modo Visualizador. Peça ao Administrador para criar, editar ou excluir cartões.")
+            return
+
+        idx_ed_c = st.session_state.get("edit_cartao_idx")
+        em_edicao_c = idx_ed_c is not None and not df_cartoes.empty and idx_ed_c in df_cartoes.index
+        row_ed_c = df_cartoes.loc[idx_ed_c] if em_edicao_c else None
+
+        titulo_form_c = (
+            f"✏️ Editando Cartão: {row_ed_c['cartao']}"
+            if em_edicao_c
+            else "➕ Novo Cartão de Crédito"
+        )
+
+        with st.expander(titulo_form_c, expanded=(em_edicao_c or df_cartoes.empty)):
+            cc1, cc2 = st.columns([1.4, 1])
+            nome_init = str(row_ed_c["cartao"]).strip() if em_edicao_c else ""
+            with cc1:
+                novo_cartao_nome = st.text_input(
+                    "Nome do Cartão / Conta (igual ao extrato)",
+                    value=nome_init,
+                    placeholder="Ex: Itaú Personalité, Nubank",
+                    key="cfg_add_cc_nome",
+                )
+            with cc2:
+                inst_init = (
+                    str(row_ed_c.get("instituicao", "") or "").strip() or inferir_instituicao_por_nome(nome_init)
+                    if em_edicao_c
+                    else (inferir_instituicao_por_nome(novo_cartao_nome) if novo_cartao_nome.strip() else "Itaú")
+                )
+                idx_inst = LISTA_INSTITUICOES.index(inst_init) if inst_init in LISTA_INSTITUICOES else 0
+                nova_cc_inst = st.selectbox("Instituição Financeira", LISTA_INSTITUICOES, index=idx_inst, key="cfg_add_cc_inst")
+
+            cc3, cc4, cc5, cc6 = st.columns([1.3, 1.2, 0.8, 0.8])
+            with cc3:
+                tit_init = str(row_ed_c["titular"]).strip() if em_edicao_c else lista_titulares[0]
+                idx_t = lista_titulares.index(tit_init) if tit_init in lista_titulares else 0
+                novo_cc_tit = st.selectbox("Titular do Cartão", lista_titulares, index=idx_t, key="cfg_add_cc_tit")
+            with cc4:
+                lim_init = float(row_ed_c["limite_total"]) if em_edicao_c else 5000.0
+                novo_cc_lim = st.number_input("Limite Total (R$)", min_value=0.0, value=lim_init, step=500.0, format="%.2f", key="cfg_add_cc_lim")
+            with cc5:
+                fech_init = int(row_ed_c["dia_fechamento"]) if em_edicao_c else 4
+                novo_cc_fech = st.number_input("Dia Fech.", min_value=1, max_value=31, value=fech_init, step=1, key="cfg_add_cc_fech")
+            with cc6:
+                venc_init = int(row_ed_c["dia_vencimento"]) if em_edicao_c else 11
+                novo_cc_venc = st.number_input("Dia Venc.", min_value=1, max_value=31, value=venc_init, step=1, key="cfg_add_cc_venc")
+
+            b_c1, b_c2 = st.columns([2, 1]) if em_edicao_c else [st.container(), None]
+            with b_c1:
+                if st.button("Salvar Cartão", type="primary", use_container_width=True, key="cfg_btn_add_cc"):
+                    if not novo_cartao_nome.strip():
+                        st.warning("Informe o nome do cartão.")
+                    else:
+                        prog = st.progress(45, text="Salvando cartão...")
+                        nome_limpo = novo_cartao_nome.strip()
+                        df_base_cc = df_cartoes.copy() if not df_cartoes.empty else pd.DataFrame()
+                        if em_edicao_c and not df_base_cc.empty:
+                            df_base_cc = df_base_cc.drop(index=idx_ed_c)
+                        if not df_base_cc.empty and "cartao" in df_base_cc.columns:
+                            df_base_cc = df_base_cc[df_base_cc["cartao"].astype(str).str.lower() != nome_limpo.lower()]
+                        novo_row_cc = pd.DataFrame([{
+                            "cartao": nome_limpo,
+                            "instituicao": nova_cc_inst,
+                            "titular": novo_cc_tit,
+                            "limite_total": float(novo_cc_lim),
+                            "dia_fechamento": int(novo_cc_fech),
+                            "dia_vencimento": int(novo_cc_venc),
+                        }])
+                        salvar_cartoes_tabela(pd.concat([df_base_cc, novo_row_cc], ignore_index=True))
+                        st.session_state.pop("edit_cartao_idx", None)
+                        prog.progress(100, text="Cartão salvo!")
+                        st.session_state["feedback_operacao"] = f"Cartão '{nome_limpo}' salvo!"
+                        st.rerun()
+            if em_edicao_c and b_c2 is not None:
+                with b_c2:
+                    if st.button("Cancelar", use_container_width=True, key="cfg_btn_cancel_cc"):
+                        st.session_state.pop("edit_cartao_idx", None)
+                        st.rerun()
+
+
+def renderizar_secao_metas(
+    df_orc: pd.DataFrame,
+    lista_categorias: list[str],
+    mapa_cats: dict[str, list[str]],
+    ocultar_valores: bool,
+    somente_leitura: bool = False,
+):
+    with st.container(border=True):
+        st.markdown(
+            '<div class="mb-card-header"><span class="mb-card-title">🎯 Planejamento & Metas Mensais</span>'
+            '<span class="mb-card-badge">Criar • Editar • Excluir</span></div>',
+            unsafe_allow_html=True,
+        )
+        if not df_orc.empty:
+            for idx_o, ro in df_orc.iterrows():
+                cat_o = str(ro["categoria"]).strip()
+                sub_o = str(ro.get("subcategoria", "Geral") or "Geral").strip()
+                lim_o = float(ro["limite_mensal"])
+                if somente_leitura:
+                    st.markdown(
+                        f'<div style="padding:6px 2px; border-bottom:1px solid var(--mobills-row-line);">'
+                        f'<strong>{html.escape(cat_o)}</strong> › {html.escape(sub_o)}: '
+                        f'<strong>{formatar_brl(lim_o, ocultar_valores)}</strong></div>',
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    co1, co2, co3 = st.columns([3.8, 0.9, 1.0])
+                    with co1:
+                        st.markdown(
+                            f'<span class="mb-inline-row"></span>'
+                            f'<div style="padding:5px 2px;"><strong>{html.escape(cat_o)}</strong> › {html.escape(sub_o)}: '
+                            f'<strong>{formatar_brl(lim_o, ocultar_valores)}</strong></div>',
+                            unsafe_allow_html=True,
+                        )
+                    with co2:
+                        if st.button("✏️", key=f"edit_orc_btn_{idx_o}", help=f"Editar meta {cat_o}"):
+                            st.session_state["edit_orc_idx"] = idx_o
+                            st.rerun()
+                    with co3:
+                        if st.button("🗑️", key=f"del_orc_btn_{idx_o}", help=f"Excluir meta {cat_o}"):
+                            prog = st.progress(50, text="Removendo meta...")
+                            salvar_orcamento_tabela(df_orc.drop(index=idx_o).reset_index(drop=True))
+                            if st.session_state.get("edit_orc_idx") == idx_o:
+                                st.session_state.pop("edit_orc_idx", None)
+                            prog.progress(100, text="Removido!")
+                            st.session_state["feedback_operacao"] = f"Meta de '{cat_o}' excluída!"
+                            st.rerun()
+        else:
+            st.caption("Nenhuma meta mensal cadastrada ainda.")
+
+        if somente_leitura:
+            st.caption("Seu perfil está em modo Visualizador. Peça ao Administrador para criar, editar ou excluir metas.")
+            return
+
+        idx_ed_o = st.session_state.get("edit_orc_idx")
+        em_edicao_o = idx_ed_o is not None and not df_orc.empty and idx_ed_o in df_orc.index
+        row_ed_o = df_orc.loc[idx_ed_o] if em_edicao_o else None
+
+        with st.expander(
+            f"✏️ Editando Meta: {row_ed_o['categoria']}" if em_edicao_o else "➕ Nova Meta Mensal",
+            expanded=(em_edicao_o or df_orc.empty),
+        ):
+            oc1, oc2, oc3 = st.columns([1.3, 1.1, 1])
+            with oc1:
+                cat_init = str(row_ed_o["categoria"]).strip() if em_edicao_o else lista_categorias[0]
+                idx_cat_o = lista_categorias.index(cat_init) if cat_init in lista_categorias else 0
+                orc_cat_sel = st.selectbox("Categoria", lista_categorias, index=idx_cat_o, key="cfg_orc_cat")
+            with oc2:
+                subs_o = mapa_cats.get(orc_cat_sel, ["Geral"])
+                sub_init = str(row_ed_o.get("subcategoria", "Geral") or "Geral").strip() if em_edicao_o else subs_o[0]
+                idx_sub_o = subs_o.index(sub_init) if sub_init in subs_o else 0
+                orc_sub_sel = st.selectbox("Subcategoria", subs_o, index=idx_sub_o, key="cfg_orc_sub")
+            with oc3:
+                lim_o_init = float(row_ed_o["limite_mensal"]) if em_edicao_o else 1000.0
+                orc_lim_val = st.number_input("Limite Mensal (R$)", min_value=0.0, value=lim_o_init, step=100.0, format="%.2f", key="cfg_orc_lim")
+
+            b_o1, b_o2 = st.columns([2, 1]) if em_edicao_o else [st.container(), None]
+            with b_o1:
+                if st.button("Salvar Meta", type="primary", use_container_width=True, key="cfg_btn_add_orc"):
+                    prog = st.progress(50, text="Salvando meta...")
+                    df_o_base = df_orc.copy() if not df_orc.empty else pd.DataFrame()
+                    if em_edicao_o and not df_o_base.empty:
+                        df_o_base = df_o_base.drop(index=idx_ed_o)
+                    if not df_o_base.empty:
+                        df_o_base = df_o_base[
+                            ~((df_o_base["categoria"] == orc_cat_sel) & (df_o_base["subcategoria"] == orc_sub_sel))
+                        ]
+                    df_o_comb = pd.concat(
+                        [df_o_base, pd.DataFrame([{"categoria": orc_cat_sel, "subcategoria": orc_sub_sel, "limite_mensal": float(orc_lim_val)}])],
+                        ignore_index=True,
+                    )
+                    salvar_orcamento_tabela(df_o_comb)
+                    st.session_state.pop("edit_orc_idx", None)
+                    prog.progress(100, text="Salvo!")
+                    st.session_state["feedback_operacao"] = f"Meta de '{orc_cat_sel}' salva!"
+                    st.rerun()
+            if em_edicao_o and b_o2 is not None:
+                with b_o2:
+                    if st.button("Cancelar", use_container_width=True, key="cfg_btn_cancel_orc"):
+                        st.session_state.pop("edit_orc_idx", None)
+                        st.rerun()
+
+
+def renderizar_secao_categorias(
+    df_cat: pd.DataFrame,
+    somente_leitura: bool = False,
+):
+    with st.container(border=True):
+        st.markdown(
+            '<div class="mb-card-header"><span class="mb-card-title">🏷️ Categorias e Subcategorias</span>'
+            '<span class="mb-card-badge">Criar • Editar • Excluir</span></div>',
+            unsafe_allow_html=True,
+        )
+
+        df_cat_vis = df_cat.copy() if not df_cat.empty else pd.DataFrame(columns=["categoria", "subcategoria", "tipo"])
+        if not df_cat_vis.empty:
+            fc1, fc2 = st.columns([2, 1])
+            with fc1:
+                filtro_cat_txt = st.text_input(
+                    "Buscar categoria ou subcategoria",
+                    placeholder="Ex: Alimentação, Supermercado, Lazer...",
+                    key="cfg_filtro_cat_txt",
+                ).strip().lower()
+            with fc2:
+                filtro_cat_tipo = st.selectbox(
+                    "Filtrar por natureza",
+                    ["Todas", "Despesa", "Receita"],
+                    key="cfg_filtro_cat_tipo",
+                )
+
+            if filtro_cat_txt:
+                mask_txt = (
+                    df_cat_vis["categoria"].astype(str).str.lower().str.contains(filtro_cat_txt, na=False)
+                    | df_cat_vis["subcategoria"].astype(str).str.lower().str.contains(filtro_cat_txt, na=False)
+                )
+                df_cat_vis = df_cat_vis[mask_txt]
+            if filtro_cat_tipo != "Todas" and "tipo" in df_cat_vis.columns:
+                df_cat_vis = df_cat_vis[df_cat_vis["tipo"].astype(str).str.strip() == filtro_cat_tipo]
+
+            st.caption(f"Exibindo {len(df_cat_vis)} de {len(df_cat)} item(ns).")
+
+            for idx_ct, rct in df_cat_vis.iterrows():
+                cat_val = str(rct.get("categoria", "") or "").strip()
+                sub_val = str(rct.get("subcategoria", "Geral") or "Geral").strip()
+                tipo_val = str(rct.get("tipo", "Despesa") or "Despesa").strip()
+                if not cat_val:
+                    continue
+
+                if somente_leitura:
+                    st.markdown(
+                        f'<div style="padding:5px 2px; border-bottom:1px solid var(--mobills-row-line);">'
+                        f'<strong>{html.escape(cat_val)}</strong> › {html.escape(sub_val)} '
+                        f'<span style="font-size:0.75rem; opacity:0.75;">({html.escape(tipo_val)})</span></div>',
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    cc_l, cc_e, cc_d = st.columns([3.8, 0.9, 1.0])
+                    with cc_l:
+                        st.markdown(
+                            f'<span class="mb-inline-row"></span>'
+                            f'<div style="padding:5px 2px;"><strong>{html.escape(cat_val)}</strong> › {html.escape(sub_val)} '
+                            f'<span style="font-size:0.75rem; opacity:0.75;">({html.escape(tipo_val)})</span></div>',
+                            unsafe_allow_html=True,
+                        )
+                    with cc_e:
+                        if st.button("✏️", key=f"edit_cat_btn_{idx_ct}", help=f"Editar {cat_val} › {sub_val}"):
+                            st.session_state["edit_cat_idx"] = idx_ct
+                            st.rerun()
+                    with cc_d:
+                        if st.button("🗑️", key=f"del_cat_btn_{idx_ct}", help=f"Excluir {cat_val} › {sub_val}"):
+                            prog = st.progress(50, text="Removendo categoria...")
+                            salvar_categorias_tabela(df_cat.drop(index=idx_ct).reset_index(drop=True))
+                            if st.session_state.get("edit_cat_idx") == idx_ct:
+                                st.session_state.pop("edit_cat_idx", None)
+                            prog.progress(100, text="Categoria removida!")
+                            st.session_state["feedback_operacao"] = f"Categoria '{cat_val} › {sub_val}' excluída!"
+                            st.rerun()
+
+        if somente_leitura:
+            st.caption("Seu perfil está em modo Visualizador.")
+            return
+
+        idx_ed_ct = st.session_state.get("edit_cat_idx")
+        em_edicao_ct = idx_ed_ct is not None and not df_cat.empty and idx_ed_ct in df_cat.index
+        row_ed_ct = df_cat.loc[idx_ed_ct] if em_edicao_ct else None
+
+        with st.expander(
+            f"✏️ Editando Categoria: {row_ed_ct['categoria']}" if em_edicao_ct else "➕ Nova Categoria / Subcategoria",
+            expanded=em_edicao_ct,
+        ):
+            c_cfg1, c_cfg2, c_cfg3 = st.columns([1.4, 1.4, 1])
+            with c_cfg1:
+                cat_nova = st.text_input(
+                    "Nome da Categoria",
+                    value=str(row_ed_ct["categoria"]).strip() if em_edicao_ct else "",
+                    placeholder="Ex: Lazer, Investimentos...",
+                    key="cfg_nova_categoria",
+                )
+            with c_cfg2:
+                sub_nova = st.text_input(
+                    "Nome da Subcategoria",
+                    value=str(row_ed_ct.get("subcategoria", "Geral") or "Geral").strip() if em_edicao_ct else "",
+                    placeholder="Ex: Cinema, Renda Fixa...",
+                    key="cfg_nova_subcategoria",
+                )
+            with c_cfg3:
+                tipos_cat = ["Despesa", "Receita"]
+                t_init = str(row_ed_ct.get("tipo", "Despesa") or "Despesa").strip() if em_edicao_ct else "Despesa"
+                idx_tp = tipos_cat.index(t_init) if t_init in tipos_cat else 0
+                tipo_novo = st.selectbox("Natureza", tipos_cat, index=idx_tp, key="cfg_natureza_nova")
+
+            b_ct1, b_ct2 = st.columns([2, 1]) if em_edicao_ct else [st.container(), None]
+            with b_ct1:
+                if st.button("Salvar Categoria / Subcategoria", type="primary", use_container_width=True, key="cfg_salvar_cat_btn"):
+                    if not cat_nova.strip():
+                        st.warning("Digite o nome da categoria.")
+                    else:
+                        prog = st.progress(50, text="Salvando categoria...")
+                        if em_edicao_ct:
+                            df_ct_mod = df_cat.copy()
+                            df_ct_mod.at[idx_ed_ct, "categoria"] = cat_nova.strip()
+                            df_ct_mod.at[idx_ed_ct, "subcategoria"] = sub_nova.strip() or "Geral"
+                            df_ct_mod.at[idx_ed_ct, "tipo"] = tipo_novo
+                            salvar_categorias_tabela(df_ct_mod)
+                            st.session_state.pop("edit_cat_idx", None)
+                        else:
+                            adicionar_categoria_subcategoria(cat_nova, sub_nova, tipo_novo)
+                        prog.progress(100, text="Salvo!")
+                        st.session_state["feedback_operacao"] = f"Categoria '{cat_nova.strip()}' salva!"
+                        st.rerun()
+            if em_edicao_ct and b_ct2 is not None:
+                with b_ct2:
+                    if st.button("Cancelar", use_container_width=True, key="cfg_btn_cancel_cat"):
+                        st.session_state.pop("edit_cat_idx", None)
+                        st.rerun()
+
+
+def renderizar_secao_depara(
+    df_regras: pd.DataFrame,
+    lista_categorias: list[str],
+    mapa_cats: dict[str, list[str]],
+    somente_leitura: bool = False,
+):
+    with st.container(border=True):
+        st.markdown(
+            '<div class="mb-card-header"><span class="mb-card-title">🔀 Regras Automáticas (De-Para)</span>'
+            '<span class="mb-card-badge">Criar • Editar • Excluir</span></div>',
+            unsafe_allow_html=True,
+        )
+        if not df_regras.empty:
+            fr1, fr2 = st.columns([2, 1])
+            with fr1:
+                filtro_reg_txt = st.text_input(
+                    "Buscar palavra-chave ou destino",
+                    placeholder="Ex: UBER, MINATEL, Alimentação...",
+                    key="cfg_filtro_reg_txt",
+                ).strip().lower()
+            with fr2:
+                cats_filtro_r = ["Todas"] + sorted(df_regras["categoria"].dropna().astype(str).unique().tolist())
+                filtro_reg_cat = st.selectbox("Categoria destino", cats_filtro_r, key="cfg_filtro_reg_cat")
+
+            df_reg_vis = df_regras.copy()
+            if filtro_reg_txt:
+                mask_r = (
+                    df_reg_vis["palavra_chave"].astype(str).str.lower().str.contains(filtro_reg_txt, na=False)
+                    | df_reg_vis["categoria"].astype(str).str.lower().str.contains(filtro_reg_txt, na=False)
+                    | df_reg_vis.get("subcategoria", pd.Series("", index=df_reg_vis.index)).astype(str).str.lower().str.contains(filtro_reg_txt, na=False)
+                )
+                df_reg_vis = df_reg_vis[mask_r]
+            if filtro_reg_cat != "Todas":
+                df_reg_vis = df_reg_vis[df_reg_vis["categoria"].astype(str).str.strip() == filtro_reg_cat]
+
+            st.caption(f"Exibindo {len(df_reg_vis)} de {len(df_regras)} regra(s).")
+
+            for idx_r, rr in df_reg_vis.iterrows():
+                kw_r = str(rr["palavra_chave"]).strip()
+                cat_r = str(rr["categoria"]).strip()
+                sub_r = str(rr.get("subcategoria", "Geral") or "Geral").strip()
+                if somente_leitura:
+                    st.markdown(
+                        f'<div style="padding:5px 2px; border-bottom:1px solid var(--mobills-row-line);">'
+                        f'<code>{html.escape(kw_r)}</code> → <strong>{html.escape(cat_r)}</strong> › {html.escape(sub_r)}</div>',
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    cr1, cr2, cr3 = st.columns([3.8, 0.9, 1.0])
+                    with cr1:
+                        st.markdown(
+                            f'<span class="mb-inline-row"></span>'
+                            f'<div style="padding:4px 2px;"><code>{html.escape(kw_r)}</code> → <strong>{html.escape(cat_r)}</strong> › {html.escape(sub_r)}</div>',
+                            unsafe_allow_html=True,
+                        )
+                    with cr2:
+                        if st.button("✏️", key=f"edit_regra_btn_{idx_r}", help=f"Editar regra {kw_r}"):
+                            st.session_state["edit_regra_idx"] = idx_r
+                            st.rerun()
+                    with cr3:
+                        if st.button("🗑️", key=f"del_regra_btn_{idx_r}", help=f"Excluir regra {kw_r}"):
+                            prog = st.progress(50, text="Removendo regra...")
+                            salvar_regras_tabela(df_regras.drop(index=idx_r).reset_index(drop=True))
+                            if st.session_state.get("edit_regra_idx") == idx_r:
+                                st.session_state.pop("edit_regra_idx", None)
+                            prog.progress(100, text="Removido!")
+                            st.session_state["feedback_operacao"] = f"Regra '{kw_r}' excluída!"
+                            st.rerun()
+        else:
+            st.caption("Nenhuma regra automática cadastrada ainda.")
+
+        if somente_leitura:
+            st.caption("Seu perfil está em modo Visualizador.")
+            return
+
+        idx_ed_r = st.session_state.get("edit_regra_idx")
+        em_edicao_r = idx_ed_r is not None and not df_regras.empty and idx_ed_r in df_regras.index
+        row_ed_r = df_regras.loc[idx_ed_r] if em_edicao_r else None
+
+        with st.expander(
+            f"✏️ Editando Regra: {row_ed_r['palavra_chave']}" if em_edicao_r else "➕ Nova Regra De-Para",
+            expanded=(em_edicao_r or df_regras.empty),
+        ):
+            r_c1, r_c2, r_c3 = st.columns([1.4, 1.2, 1.1])
+            with r_c1:
+                kw_in = st.text_input(
+                    "Palavra-chave na descrição",
+                    value=str(row_ed_r["palavra_chave"]).strip() if em_edicao_r else "",
+                    placeholder="Ex: UBER, MINATEL, COFRINHO",
+                    key="cfg_reg_kw",
+                )
+            with r_c2:
+                c_r_init = str(row_ed_r["categoria"]).strip() if em_edicao_r else lista_categorias[0]
+                idx_cr = lista_categorias.index(c_r_init) if c_r_init in lista_categorias else 0
+                cat_r_sel = st.selectbox("Categoria destino", lista_categorias, index=idx_cr, key="cfg_reg_cat")
+            with r_c3:
+                subs_r = mapa_cats.get(cat_r_sel, ["Geral"])
+                s_r_init = str(row_ed_r.get("subcategoria", "Geral") or "Geral").strip() if em_edicao_r else subs_r[0]
+                idx_sr = subs_r.index(s_r_init) if s_r_init in subs_r else 0
+                sub_r_sel = st.selectbox("Subcategoria destino", subs_r, index=idx_sr, key="cfg_reg_sub")
+
+            b_r1, b_r2 = st.columns([2, 1]) if em_edicao_r else [st.container(), None]
+            with b_r1:
+                if st.button("Salvar Regra De-Para", type="primary", use_container_width=True, key="cfg_btn_save_reg"):
+                    if not kw_in.strip():
+                        st.warning("Informe a palavra-chave.")
+                    else:
+                        prog = st.progress(50, text="Salvando regra...")
+                        df_r_base = df_regras.copy() if not df_regras.empty else pd.DataFrame(columns=["palavra_chave", "categoria", "subcategoria"])
+                        if em_edicao_r and not df_r_base.empty:
+                            df_r_base = df_r_base.drop(index=idx_ed_r)
+                        novo_r_df = pd.DataFrame([{
+                            "palavra_chave": kw_in.strip().upper(),
+                            "categoria": cat_r_sel,
+                            "subcategoria": sub_r_sel,
+                        }])
+                        salvar_regras_tabela(pd.concat([df_r_base, novo_r_df], ignore_index=True))
+                        st.session_state.pop("edit_regra_idx", None)
+                        prog.progress(100, text="Regra salva!")
+                        st.session_state["feedback_operacao"] = f"Regra '{kw_in.strip().upper()}' salva!"
+                        st.rerun()
+            if em_edicao_r and b_r2 is not None:
+                with b_r2:
+                    if st.button("Cancelar", use_container_width=True, key="cfg_btn_cancel_reg"):
+                        st.session_state.pop("edit_regra_idx", None)
+                        st.rerun()
+
+
+def renderizar_secao_membros(
+    df_membros: pd.DataFrame,
+    somente_leitura: bool = False,
+):
+    with st.container(border=True):
+        st.markdown(
+            '<div class="mb-card-header"><span class="mb-card-title">👨‍👩‍👧‍👦 Membros da Família</span>'
+            '<span class="mb-card-badge">Criar • Editar • Excluir</span></div>',
+            unsafe_allow_html=True,
+        )
+        for idx_m, rm in df_membros.iterrows():
+            tit_m = str(rm["titular"]).strip()
+            perf_m = str(rm.get("perfil", "Membro") or "Membro").strip()
+            if somente_leitura:
+                st.markdown(
+                    f'<div style="padding:6px 2px; border-bottom:1px solid var(--mobills-row-line);">'
+                    f'<strong>👤 {html.escape(tit_m)}</strong> ({html.escape(perf_m)})</div>',
+                    unsafe_allow_html=True,
+                )
+            else:
+                cm1, cm2, cm3 = st.columns([3.8, 0.9, 1.0])
+                with cm1:
+                    st.markdown(
+                        f'<span class="mb-inline-row"></span>'
+                        f'<div style="padding:6px 2px;"><strong>👤 {html.escape(tit_m)}</strong> '
+                        f'<span style="font-size:0.78rem; opacity:0.75;">({html.escape(perf_m)})</span></div>',
+                        unsafe_allow_html=True,
+                    )
+                with cm2:
+                    if st.button("✏️", key=f"edit_membro_btn_{idx_m}", help=f"Editar membro {tit_m}"):
+                        st.session_state["edit_membro_idx"] = idx_m
+                        st.rerun()
+                with cm3:
+                    if st.button("🗑️", key=f"del_membro_btn_{idx_m}", disabled=(tit_m == "Família / Casa"), help=f"Excluir {tit_m}"):
+                        prog = st.progress(50, text="Removendo membro...")
+                        salvar_membros_tabela(df_membros.drop(index=idx_m).reset_index(drop=True))
+                        if st.session_state.get("edit_membro_idx") == idx_m:
+                            st.session_state.pop("edit_membro_idx", None)
+                        prog.progress(100, text="Removido!")
+                        st.session_state["feedback_operacao"] = f"Membro '{tit_m}' excluído!"
+                        st.rerun()
+
+        if somente_leitura:
+            st.caption("Seu perfil está em modo Visualizador.")
+            return
+
+        idx_ed_m = st.session_state.get("edit_membro_idx")
+        em_edicao_m = idx_ed_m is not None and not df_membros.empty and idx_ed_m in df_membros.index
+        row_ed_m = df_membros.loc[idx_ed_m] if em_edicao_m else None
+
+        with st.expander(
+            f"✏️ Editando Membro: {row_ed_m['titular']}" if em_edicao_m else "➕ Novo Membro da Família",
+            expanded=em_edicao_m,
+        ):
+            nm1, nm2 = st.columns([1.5, 1.2])
+            with nm1:
+                novo_mem_nome = st.text_input(
+                    "Nome do Membro",
+                    value=str(row_ed_m["titular"]).strip() if em_edicao_m else "",
+                    placeholder="Ex: Edriano, Luciane...",
+                    key="cfg_add_mem_nome",
+                )
+            with nm2:
+                novo_mem_perf = st.text_input(
+                    "Perfil / Observação",
+                    value=str(row_ed_m.get("perfil", "Responsável") or "Responsável").strip() if em_edicao_m else "Responsável",
+                    key="cfg_add_mem_perf",
+                )
+            b_m1, b_m2 = st.columns([2, 1]) if em_edicao_m else [st.container(), None]
+            with b_m1:
+                if st.button("Salvar Membro", type="primary", use_container_width=True, key="cfg_btn_add_mem"):
+                    if novo_mem_nome.strip():
+                        prog = st.progress(50, text="Salvando membro...")
+                        if em_edicao_m:
+                            df_m_mod = df_membros.copy()
+                            df_m_mod.at[idx_ed_m, "titular"] = novo_mem_nome.strip()
+                            df_m_mod.at[idx_ed_m, "perfil"] = novo_mem_perf.strip() or "Membro"
+                            salvar_membros_tabela(df_m_mod)
+                            st.session_state.pop("edit_membro_idx", None)
+                        else:
+                            df_m_comb = pd.concat(
+                                [df_membros, pd.DataFrame([{"titular": novo_mem_nome.strip(), "perfil": novo_mem_perf.strip() or "Membro"}])],
+                                ignore_index=True,
+                            )
+                            salvar_membros_tabela(df_m_comb)
+                        prog.progress(100, text="Salvo!")
+                        st.session_state["feedback_operacao"] = f"Membro '{novo_mem_nome.strip()}' salvo!"
+                        st.rerun()
+            if em_edicao_m and b_m2 is not None:
+                with b_m2:
+                    if st.button("Cancelar", use_container_width=True, key="cfg_btn_cancel_mem"):
+                        st.session_state.pop("edit_membro_idx", None)
                         st.rerun()
 
 
@@ -2543,16 +3185,43 @@ elif menu_ativo in ("💳 Cartões", "⚙️ Cartões"):
     )
 
 # ==============================================================================
-# TELA 4B: PLANEJAMENTO METAS & CONFIGURAÇÕES
+# TELA 4B: PLANEJAMENTO & METAS
 # ==============================================================================
 elif menu_ativo == "🎯 Metas":
-    renderizar_secao_metas_e_config(
-        df_membros=df_membros,
+    renderizar_secao_metas(
         df_orc=df_orc,
-        df_regras=df_regras,
         lista_categorias=lista_categorias,
         mapa_cats=mapa_cats,
         ocultar_valores=ocultar_valores,
+        somente_leitura=(perfil_usuario_logado == "Visualizador"),
+    )
+
+# ==============================================================================
+# TELA 4C: CATEGORIAS E SUBCATEGORIAS
+# ==============================================================================
+elif menu_ativo == "🏷️ Categorias":
+    renderizar_secao_categorias(
+        df_cat=df_cat,
+        somente_leitura=(perfil_usuario_logado == "Visualizador"),
+    )
+
+# ==============================================================================
+# TELA 4D: REGRAS DE-PARA
+# ==============================================================================
+elif menu_ativo == "🔀 De-Para":
+    renderizar_secao_depara(
+        df_regras=df_regras,
+        lista_categorias=lista_categorias,
+        mapa_cats=mapa_cats,
+        somente_leitura=(perfil_usuario_logado == "Visualizador"),
+    )
+
+# ==============================================================================
+# TELA 4E: MEMBROS DA FAMÍLIA
+# ==============================================================================
+elif menu_ativo == "👨‍👩‍👧 Membros":
+    renderizar_secao_membros(
+        df_membros=df_membros,
         somente_leitura=(perfil_usuario_logado == "Visualizador"),
     )
 
