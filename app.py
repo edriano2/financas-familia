@@ -48,8 +48,8 @@ def verificar_acesso():
 
     st.markdown("### 👨‍👩‍👧‍👦 Finanças da Família")
     st.caption("Digite o PIN de acesso da casa para continuar.")
-    pin_digitado = st.text_input("PIN da Família", type="password", max_chars=8)
-    if st.button("Entrar", type="primary", use_container_width=True):
+    pin_digitado = st.text_input("PIN da Família", type="password", max_chars=8, key="login_pin_input")
+    if st.button("Entrar", type="primary", use_container_width=True, key="login_entrar_btn"):
         if pin_digitado == pin_correto:
             st.session_state["autenticado"] = True
             st.rerun()
@@ -128,16 +128,17 @@ with aba_painel:
             "Mês de Referência",
             meses_disponiveis,
             index=meses_disponiveis.index(mes_default),
+            key="painel_filtro_mes",
         )
     with col_f2:
         titulares_filtro = ["Todos"] + sorted(df_lanc["titular"].dropna().unique().tolist())
-        titular_sel = st.selectbox("Titular / Membro", titulares_filtro, index=0)
+        titular_sel = st.selectbox("Titular / Membro", titulares_filtro, index=0, key="painel_filtro_titular")
     with col_f3:
         contas = ["Todas"] + sorted(df_lanc["conta"].dropna().unique().tolist())
-        conta_sel = st.selectbox("Conta / Cartão", contas, index=0)
+        conta_sel = st.selectbox("Conta / Cartão", contas, index=0, key="painel_filtro_conta")
     with col_f4:
         cats_filtro = ["Todas"] + sorted(df_lanc["categoria"].dropna().unique().tolist())
-        cat_sel = st.selectbox("Categoria", cats_filtro, index=0)
+        cat_sel = st.selectbox("Categoria", cats_filtro, index=0, key="painel_filtro_categoria")
 
     df_mes = df_lanc[df_lanc["mes_ref"] == mes_sel].copy()
     df_ant = df_lanc[df_lanc["mes_ref"] == mes_anterior_str(mes_sel)].copy()
@@ -222,7 +223,7 @@ with aba_painel:
                 margin=dict(t=15, b=10, l=10, r=10),
                 height=310,
             )
-            st.plotly_chart(fig_conta, use_container_width=True)
+            st.plotly_chart(fig_conta, use_container_width=True, key="chart_gastos_conta")
 
         with col_ct2:
             st.markdown("**2. Gastos por Titular / Membro da Família**")
@@ -252,7 +253,7 @@ with aba_painel:
                 margin=dict(t=15, b=10, l=10, r=10),
                 height=310,
             )
-            st.plotly_chart(fig_tit, use_container_width=True)
+            st.plotly_chart(fig_tit, use_container_width=True, key="chart_gastos_titular")
 
         # Linha 2 de Gráficos: Categoria e Subcategoria
         col_g1, col_g2 = st.columns(2)
@@ -272,7 +273,7 @@ with aba_painel:
             )
             fig_cat.update_traces(textposition="inside", textinfo="percent+label")
             fig_cat.update_layout(showlegend=False, margin=dict(t=10, b=10, l=10, r=10), height=320)
-            st.plotly_chart(fig_cat, use_container_width=True)
+            st.plotly_chart(fig_cat, use_container_width=True, key="chart_dist_categoria")
 
         with col_g2:
             st.markdown("**4. Detalhamento por Subcategoria**")
@@ -298,7 +299,7 @@ with aba_painel:
                 margin=dict(t=10, b=10, l=10, r=10),
                 height=320,
             )
-            st.plotly_chart(fig_sub, use_container_width=True)
+            st.plotly_chart(fig_sub, use_container_width=True, key="chart_detalhe_subcat")
 
         # Tabela Cruzada: Titular x Conta/Cartão
         st.markdown("**5. Matriz Analítica: Gastos por Membro da Família x Conta/Cartão**")
@@ -361,7 +362,7 @@ with aba_painel:
                 margin=dict(t=10, b=10, l=10, r=10),
                 height=290,
             )
-            st.plotly_chart(fig_evo, use_container_width=True)
+            st.plotly_chart(fig_evo, use_container_width=True, key="chart_evolucao_mensal")
 
         with col_e2:
             st.markdown("**8. Curva Acumulada de Gastos no Mês**")
@@ -383,7 +384,7 @@ with aba_painel:
                 margin=dict(t=10, b=10, l=10, r=10),
                 height=290,
             )
-            st.plotly_chart(fig_acum, use_container_width=True)
+            st.plotly_chart(fig_acum, use_container_width=True, key="chart_curva_acumulada")
 
 # ==============================================================================
 # ABA 2: IMPORTAÇÃO E CLASSIFICAÇÃO (TITULAR + CATEGORIA + SUBCATEGORIA)
@@ -409,16 +410,16 @@ with aba_importar:
 
     col_i1, col_i2, col_i3 = st.columns([1.6, 1.4, 0.9])
     with col_i1:
-        nome_conta = st.text_input("Nome da Conta ou Cartão", placeholder="Ex: Nubank, Itaú CC, BB")
+        nome_conta = st.text_input("Nome da Conta ou Cartão", placeholder="Ex: Nubank, Itaú CC, BB", key="imp_nome_conta")
     with col_i2:
-        titular_arquivo = st.selectbox("Titular Padrão do Arquivo", lista_titulares, index=0)
+        titular_arquivo = st.selectbox("Titular Padrão do Arquivo", lista_titulares, index=0, key="imp_titular_padrao")
     with col_i3:
-        ano_fatura = st.number_input("Ano (PDF)", min_value=2020, max_value=2035, value=datetime.now().year)
+        ano_fatura = st.number_input("Ano (PDF)", min_value=2020, max_value=2035, value=datetime.now().year, key="imp_ano_fatura")
 
-    arquivo = st.file_uploader("Selecione o arquivo OFX ou PDF", type=["ofx", "pdf"])
+    arquivo = st.file_uploader("Selecione o arquivo OFX ou PDF", type=["ofx", "pdf"], key="imp_file_uploader")
 
     if arquivo and nome_conta.strip():
-        if st.button("Processar e Salvar", type="primary", use_container_width=True):
+        if st.button("Processar e Salvar", type="primary", use_container_width=True, key="imp_processar_btn"):
             file_bytes = arquivo.getvalue()
             ext = arquivo.name.split(".")[-1].lower()
 
@@ -467,7 +468,8 @@ with aba_importar:
             subs_escolhidas = []
             novas_regras = []
 
-            for _, row in df_pend.iterrows():
+            for seq_idx, (_, row) in enumerate(df_pend.iterrows()):
+                uid = f"{seq_idx}_{row['id_transacao']}"
                 with st.container(border=True):
                     c_desc, c_val = st.columns([3, 1])
                     c_desc.markdown(f"**{row['descricao']}**\n\n`{row['data']}` • {row['tipo']}")
@@ -482,7 +484,7 @@ with aba_importar:
                             "Titular",
                             lista_titulares,
                             index=lista_titulares.index(tit_atual),
-                            key=f"tit_{row['id_transacao']}",
+                            key=f"tit_{uid}",
                         )
 
                     cat_atual = row["categoria"] if row["categoria"] in lista_categorias else "A Classificar"
@@ -491,7 +493,7 @@ with aba_importar:
                             "Categoria",
                             lista_categorias,
                             index=lista_categorias.index(cat_atual),
-                            key=f"cat_{row['id_transacao']}",
+                            key=f"cat_{uid}",
                         )
                     subs_disponiveis = mapa_cats.get(cat_esc, ["Geral"])
                     sub_atual = row["subcategoria"] if row["subcategoria"] in subs_disponiveis else subs_disponiveis[0]
@@ -500,7 +502,7 @@ with aba_importar:
                             "Subcategoria",
                             subs_disponiveis,
                             index=subs_disponiveis.index(sub_atual),
-                            key=f"sub_{row['id_transacao']}",
+                            key=f"sub_{uid}",
                         )
 
                     tits_escolhidos.append(tit_esc)
@@ -510,12 +512,12 @@ with aba_importar:
                     if row["categoria"] == "A Classificar" and cat_esc != "A Classificar":
                         if st.checkbox(
                             "Salvar regra automática para este estabelecimento",
-                            key=f"reg_{row['id_transacao']}",
+                            key=f"reg_{uid}",
                         ):
                             palavra = " ".join(row["descricao"].split()[:2])
                             novas_regras.append((palavra, cat_esc, sub_esc))
 
-            if st.button("Gravar no Google Sheets", type="primary", use_container_width=True):
+            if st.button("Gravar no Google Sheets", type="primary", use_container_width=True, key="imp_gravar_sheets_btn"):
                 df_pend["titular"] = tits_escolhidos
                 df_pend["categoria"] = cats_escolhidas
                 df_pend["subcategoria"] = subs_escolhidas
@@ -535,13 +537,25 @@ with aba_extrato:
     else:
         f_col1, f_col2, f_col3, f_col4 = st.columns([1.4, 1, 1, 1])
         with f_col1:
-            busca = st.text_input("Buscar descrição", placeholder="Ex: Supermercado, Uber...")
+            busca = st.text_input("Buscar descrição", placeholder="Ex: Supermercado, Uber...", key="ext_filtro_busca")
         with f_col2:
-            filtro_mes_ext = st.selectbox("Mês", ["Todos"] + sorted(df_lanc["mes_ref"].unique().tolist(), reverse=True))
+            filtro_mes_ext = st.selectbox(
+                "Mês",
+                ["Todos"] + sorted(df_lanc["mes_ref"].unique().tolist(), reverse=True),
+                key="ext_filtro_mes",
+            )
         with f_col3:
-            filtro_tit_ext = st.selectbox("Titular", ["Todos"] + sorted(df_lanc["titular"].unique().tolist()))
+            filtro_tit_ext = st.selectbox(
+                "Titular",
+                ["Todos"] + sorted(df_lanc["titular"].unique().tolist()),
+                key="ext_filtro_titular",
+            )
         with f_col4:
-            filtro_cat_ext = st.selectbox("Categoria", ["Todas"] + sorted(df_lanc["categoria"].unique().tolist()))
+            filtro_cat_ext = st.selectbox(
+                "Categoria",
+                ["Todas"] + sorted(df_lanc["categoria"].unique().tolist()),
+                key="ext_filtro_categoria",
+            )
 
         df_view = df_lanc.sort_values("data", ascending=False).copy()
         if busca.strip():
@@ -575,7 +589,7 @@ with aba_extrato:
             key="editor_lancamentos",
         )
 
-        if st.button("Salvar Alterações na Planilha", type="primary"):
+        if st.button("Salvar Alterações na Planilha", type="primary", key="ext_salvar_alteracoes_btn"):
             mapa_edicao = df_editado.set_index("id_transacao")[["titular", "categoria", "subcategoria"]].to_dict("index")
             df_atualizado = df_lanc.copy()
             for idx, r in df_atualizado.iterrows():
@@ -605,7 +619,7 @@ with aba_config:
         },
         key="editor_membros",
     )
-    if st.button("Salvar Membros da Família", type="primary"):
+    if st.button("Salvar Membros da Família", type="primary", key="cfg_salvar_membros_btn"):
         salvar_membros_tabela(membros_editado)
         st.success("Lista de membros atualizada com sucesso!")
         st.rerun()
@@ -614,13 +628,13 @@ with aba_config:
     st.markdown("**2. Incluir Nova Categoria e Subcategoria**")
     c_cfg1, c_cfg2, c_cfg3 = st.columns([1.4, 1.4, 1])
     with c_cfg1:
-        cat_nova = st.text_input("Nome da Categoria", placeholder="Ex: Lazer, Investimentos...")
+        cat_nova = st.text_input("Nome da Categoria", placeholder="Ex: Lazer, Investimentos...", key="cfg_nova_categoria")
     with c_cfg2:
-        sub_nova = st.text_input("Nome da Subcategoria", placeholder="Ex: Cinema, Renda Fixa...")
+        sub_nova = st.text_input("Nome da Subcategoria", placeholder="Ex: Cinema, Renda Fixa...", key="cfg_nova_subcategoria")
     with c_cfg3:
-        tipo_novo = st.selectbox("Natureza", ["Despesa", "Receita"])
+        tipo_novo = st.selectbox("Natureza", ["Despesa", "Receita"], key="cfg_natureza_nova")
 
-    if st.button("Salvar Nova Categoria / Subcategoria"):
+    if st.button("Salvar Nova Categoria / Subcategoria", key="cfg_salvar_cat_btn"):
         if cat_nova.strip():
             adicionar_categoria_subcategoria(cat_nova, sub_nova, tipo_novo)
             st.success(f"Cadastrado: **{cat_nova.strip()}** › **{sub_nova.strip() or 'Geral'}**")
@@ -645,7 +659,7 @@ with aba_config:
         },
         key="editor_orcamento",
     )
-    if st.button("Salvar Metas de Orçamento"):
+    if st.button("Salvar Metas de Orçamento", key="cfg_salvar_orc_btn"):
         salvar_orcamento_tabela(orc_editado)
         st.success("Orçamento atualizado com sucesso!")
         st.rerun()
