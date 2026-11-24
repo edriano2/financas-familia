@@ -7,7 +7,7 @@ import pdfplumber
 from ofxparse import OfxParser
 
 
-def _gerar_hash(data_str: str, descricao: str, valor: float, conta: str, fitid: str = "") -> str:
+def gerar_hash_transacao(data_str: str, descricao: str, valor: float, conta: str, fitid: str = "") -> str:
     if fitid and str(fitid).strip():
         base = f"{conta}_{fitid.strip()}"
     else:
@@ -47,7 +47,7 @@ def parse_ofx(file_bytes: bytes, nome_conta: str, nome_arquivo: str, titular_pad
             valor_abs = abs(valor_raw)
 
             registros.append({
-                "id_transacao": _gerar_hash(data_str, desc, valor_abs, nome_conta, getattr(tx, "id", "")),
+                "id_transacao": gerar_hash_transacao(data_str, desc, valor_abs, nome_conta, getattr(tx, "id", "")),
                 "data": data_str,
                 "mes_ref": mes_ref,
                 "conta": nome_conta,
@@ -114,7 +114,7 @@ def parse_pdf_fatura(
                 data_str = data_dt.strftime("%Y-%m-%d")
 
                 registros.append({
-                    "id_transacao": _gerar_hash(data_str, desc, valor_abs, nome_conta),
+                    "id_transacao": gerar_hash_transacao(data_str, desc, valor_abs, nome_conta),
                     "data": data_str,
                     "mes_ref": data_dt.strftime("%Y-%m"),
                     "conta": nome_conta,

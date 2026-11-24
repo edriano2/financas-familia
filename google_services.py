@@ -359,6 +359,24 @@ def salvar_novas_regras(regras_novas: list[tuple[str, str, str]]):
     st.cache_data.clear()
 
 
+def salvar_regras_tabela(df_regras_novo: pd.DataFrame):
+    gc, _ = get_google_clients()
+    sheet = gc.open_by_key(st.secrets["app_config"]["spreadsheet_id"])
+    ws = sheet.worksheet("Regras_De_Para")
+
+    linhas = [ABAS_PADRAO["Regras_De_Para"]]
+    for _, r in df_regras_novo.iterrows():
+        kw = str(r["palavra_chave"]).upper().strip()
+        cat = str(r["categoria"]).strip()
+        if not kw or not cat:
+            continue
+        sub = str(r.get("subcategoria", "Geral") or "Geral").strip()
+        linhas.append([kw, cat, sub])
+    ws.clear()
+    ws.update(values=linhas, range_name="A1", value_input_option="RAW")
+    st.cache_data.clear()
+
+
 def salvar_orcamento_tabela(df_orc_novo: pd.DataFrame):
     gc, _ = get_google_clients()
     sheet = gc.open_by_key(st.secrets["app_config"]["spreadsheet_id"])
