@@ -23,7 +23,7 @@ from parsers import (
 )
 
 # ==============================================================================
-# CONFIGURAÇÃO DA PÁGINA & DESIGN SYSTEM MOBILLS (CLARO & ESCURO + CARTÕES)
+# CONFIGURAÇÃO DA PÁGINA & DESIGN SYSTEM MOBILLS (ZERO ANIMAÇÕES + FULL WIDTH)
 # ==============================================================================
 st.set_page_config(
     page_title="Finanças da Família",
@@ -33,26 +33,27 @@ st.set_page_config(
 )
 
 MOBILLS_PALETTE = [
-    "#7C3AED", "#EC4899", "#F59E0B", "#10B981",
-    "#3B82F6", "#8B5CF6", "#F97316", "#14B8A6",
-    "#6366F1", "#E11D48", "#84CC16", "#64748B",
+    "#0EA5E9", "#8B5CF6", "#EF4444", "#2563EB",
+    "#65A30D", "#F97316", "#EC4899", "#14B8A6",
+    "#F59E0B", "#6366F1", "#10B981", "#64748B",
 ]
 
 PLOTLY_CONFIG = {
     "displayModeBar": False,
     "responsive": True,
+    "staticPlot": False,
 }
 
 CATEGORIA_STYLE = {
-    "Alimentação": ("🛒", "#F59E0B", "#FEF3C7"),
-    "Moradia": ("🏠", "#3B82F6", "#DBEAFE"),
-    "Transporte": ("🚗", "#8B5CF6", "#EDE9FE"),
+    "Alimentação": ("🛒", "#EF4444", "#FEE2E2"),
+    "Moradia": ("🏠", "#2563EB", "#DBEAFE"),
+    "Transporte": ("🚗", "#65A30D", "#ECFCCB"),
     "Saúde": ("💊", "#EC4899", "#FCE7F3"),
-    "Lazer": ("✈️", "#14B8A6", "#CCFBF1"),
+    "Lazer": ("✈️", "#0EA5E9", "#E0F2FE"),
     "Assinaturas": ("📱", "#6366F1", "#E0E7FF"),
-    "Educação": ("📚", "#F97316", "#FFEDD5"),
-    "Receitas": ("💰", "#10B981", "#D1FAE5"),
-    "Outros": ("📦", "#64748B", "#F1F5F9"),
+    "Educação": ("📚", "#8B5CF6", "#EDE9FE"),
+    "Receitas": ("💰", "#00B86B", "#D1FAE5"),
+    "Outros": ("📦", "#F97316", "#FFEDD5"),
     "A Classificar": ("🏷️", "#7C3AED", "#F3E8FF"),
 }
 
@@ -63,6 +64,31 @@ MESES_NOMES_PT = {
 }
 
 DIAS_SEMANA_PT = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
+
+
+def seletor_pilulas(rotulo: str, opcoes: list[str], default: str, key: str) -> str:
+    if not opcoes:
+        return default
+    if default not in opcoes:
+        default = opcoes[0]
+    if hasattr(st, "segmented_control"):
+        val = st.segmented_control(
+            rotulo,
+            options=opcoes,
+            default=default,
+            selection_mode="single",
+            label_visibility="collapsed",
+            key=key,
+        )
+        return val if val in opcoes else default
+    return st.radio(
+        rotulo,
+        options=opcoes,
+        index=opcoes.index(default),
+        horizontal=True,
+        label_visibility="collapsed",
+        key=key,
+    )
 
 
 def injetar_estilo_mobills(dark_mode: bool = False):
@@ -80,8 +106,8 @@ def injetar_estilo_mobills(dark_mode: bool = False):
             --mobills-pill-soft-txt: #D8B4FE;
             --mobills-user-soft: #231F38;
             --mobills-user-txt: #CBD5E1;
-            --shadow-card: 0 6px 20px rgba(0, 0, 0, 0.35);
-            --shadow-hero: 0 12px 30px rgba(76, 29, 149, 0.45);
+            --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.35);
+            --shadow-hero: 0 10px 26px rgba(76, 29, 149, 0.45);
         """
         dark_overrides = """
             div[data-testid="stVerticalBlockBorderWrapper"] {
@@ -112,18 +138,13 @@ def injetar_estilo_mobills(dark_mode: bool = False):
                 background-color: var(--mobills-card-alt) !important;
                 color: var(--mobills-text) !important;
             }
-            div.stButton > button:not([kind="primary"]) {
-                background-color: var(--mobills-card-alt) !important;
-                color: var(--mobills-text) !important;
-                border: 1px solid var(--mobills-border) !important;
-            }
         """
     else:
         tokens_css = """
-            --mobills-bg: #F3F4F8;
+            --mobills-bg: #F4F5F9;
             --mobills-card: #FFFFFF;
-            --mobills-card-alt: #F8FAFC;
-            --mobills-border: #EBEBF2;
+            --mobills-card-alt: #F1F2F6;
+            --mobills-border: #E8E9F0;
             --mobills-text: #1E1B4B;
             --mobills-text-sec: #64748B;
             --mobills-row-line: #F1F5F9;
@@ -132,8 +153,8 @@ def injetar_estilo_mobills(dark_mode: bool = False):
             --mobills-pill-soft-txt: #6D28D9;
             --mobills-user-soft: #F1F5F9;
             --mobills-user-txt: #334155;
-            --shadow-card: 0 4px 18px rgba(76, 29, 149, 0.05);
-            --shadow-hero: 0 10px 28px rgba(109, 40, 217, 0.24);
+            --shadow-card: 0 3px 14px rgba(76, 29, 149, 0.04);
+            --shadow-hero: 0 8px 24px rgba(91, 33, 182, 0.24);
         """
         dark_overrides = ""
 
@@ -141,6 +162,20 @@ def injetar_estilo_mobills(dark_mode: bool = False):
         f"""
         <style>
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+        /* DESATIVA TODAS AS ANIMAÇÕES E TRANSIÇÕES DO STREAMLIT */
+        *, *::before, *::after {{
+            animation: none !important;
+            animation-duration: 0s !important;
+            transition: none !important;
+            transition-duration: 0s !important;
+            scroll-behavior: auto !important;
+        }}
+        div[data-testid="stStatusWidget"],
+        div[data-testid="stDecoration"],
+        .stSpinner {{
+            display: none !important;
+        }}
 
         :root {{
             --mobills-purple-dark: #4C1D95;
@@ -166,111 +201,339 @@ def injetar_estilo_mobills(dark_mode: bool = False):
         #MainMenu {{ visibility: hidden; }}
         footer {{ visibility: hidden; }}
         header[data-testid="stHeader"] {{
-            background: transparent !important;
+            display: none !important;
         }}
 
+        /* LINHA TOTAL DO APP (FULL WIDTH RESPONSIVO) */
         .block-container {{
-            padding-top: 1.05rem !important;
-            padding-bottom: 3.5rem !important;
-            max-width: 1080px !important;
+            padding-top: 0.75rem !important;
+            padding-bottom: 2.5rem !important;
+            padding-left: 1.25rem !important;
+            padding-right: 1.25rem !important;
+            max-width: 100% !important;
+            width: 100% !important;
         }}
 
-        /* HERO ROXO MOBILLS */
-        .mobills-hero {{
-            background: linear-gradient(135deg, #3B0764 0%, #6D28D9 55%, #8B5CF6 100%);
-            border-radius: 24px;
-            padding: 20px 24px 22px 24px;
-            color: #FFFFFF !important;
-            box-shadow: var(--shadow-hero);
-            margin-bottom: 14px;
-            position: relative;
-            overflow: hidden;
+        /* =====================================================================
+           FORÇA LINHA HORIZONTAL NO CELULAR (HEADER, TERMÔMETRO E SELETOR MÊS)
+           ===================================================================== */
+        div[data-testid="stHorizontalBlock"]:has(.mb-inline-row) {{
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            align-items: center !important;
+            gap: 6px !important;
+            margin-bottom: 0 !important;
         }}
-        .mobills-hero * {{
-            color: #FFFFFF;
+        div[data-testid="stHorizontalBlock"]:has(.mb-inline-row) > div[data-testid="stColumn"] {{
+            width: auto !important;
+            min-width: 0 !important;
         }}
-        .mobills-hero::after {{
-            content: "";
-            position: absolute;
-            top: -50px; right: -40px;
-            width: 180px; height: 180px;
-            border-radius: 50%;
-            background: rgba(255, 255, 255, 0.07);
-            pointer-events: none;
+        div[data-testid="stHorizontalBlock"]:has(.mb-inline-row) > div[data-testid="stColumn"]:first-child {{
+            flex: 1 1 auto !important;
         }}
-        .mobills-hero-top {{
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 14px;
+        div[data-testid="stHorizontalBlock"]:has(.mb-inline-row) > div[data-testid="stColumn"]:not(:first-child) {{
+            flex: 0 0 auto !important;
         }}
-        .mobills-brand {{
+
+        /* CABEÇALHO UNIFICADO MOBILLS (BOTÃO SAIR INTEGRADO NO CABEÇALHO) */
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-header-anchor) {{
+            background: linear-gradient(135deg, #4C1D95 0%, #6D28D9 60%, #7C3AED 100%) !important;
+            border: none !important;
+            border-radius: 20px !important;
+            padding: 10px 14px !important;
+            box-shadow: var(--shadow-hero) !important;
+            margin-bottom: 10px !important;
+        }}
+        .mb-header-brand {{
             display: flex;
             align-items: center;
             gap: 10px;
+            color: #FFFFFF !important;
         }}
-        .mobills-avatar {{
-            width: 38px;
-            height: 38px;
+        .mb-header-logo {{
+            width: 36px;
+            height: 36px;
             border-radius: 50%;
             background: rgba(255, 255, 255, 0.18);
             border: 1.5px solid rgba(255, 255, 255, 0.35);
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.15rem;
+            font-size: 1.1rem;
+            flex-shrink: 0;
         }}
-        .mobills-greeting {{
-            font-size: 0.96rem;
-            font-weight: 700;
-            line-height: 1.2;
-        }}
-        .mobills-period-pill {{
-            background: rgba(255, 255, 255, 0.18);
-            border: 1px solid rgba(255, 255, 255, 0.28);
-            padding: 5px 13px;
-            border-radius: 999px;
-            font-size: 0.8rem;
-            font-weight: 600;
-        }}
-        .mobills-balance-center {{
-            text-align: center;
-            margin: 6px 0 18px 0;
-        }}
-        .mobills-balance-label {{
-            font-size: 0.8rem;
-            font-weight: 500;
-            opacity: 0.85;
-            margin-bottom: 4px;
-        }}
-        .mobills-balance-value {{
-            font-size: clamp(1.65rem, 3.6vw, 2.3rem);
+        .mb-header-title {{
+            font-size: 1rem;
             font-weight: 800;
-            letter-spacing: -0.03em;
-            font-variant-numeric: tabular-nums;
+            color: #FFFFFF !important;
             line-height: 1.15;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }}
-        .mobills-balance-sub {{
-            font-size: 0.76rem;
-            opacity: 0.88;
-            margin-top: 4px;
+        .mb-header-sub {{
+            font-size: 0.72rem;
+            color: rgba(255, 255, 255, 0.82) !important;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }}
-        .mobills-hero-pills {{
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 12px;
+        /* Botões compactos dentro do cabeçalho roxo */
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-header-anchor) div.stButton > button {{
+            background: rgba(255, 255, 255, 0.16) !important;
+            color: #FFFFFF !important;
+            border: 1px solid rgba(255, 255, 255, 0.28) !important;
+            min-height: 36px !important;
+            height: 36px !important;
+            padding: 0 11px !important;
+            border-radius: 999px !important;
+            font-size: 0.8rem !important;
+            font-weight: 700 !important;
+            white-space: nowrap !important;
         }}
-        .mobills-pill-box {{
-            background: rgba(255, 255, 255, 0.13);
-            backdrop-filter: blur(6px);
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            border-radius: 16px;
-            padding: 11px 14px;
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-header-anchor) div.stButton > button:hover {{
+            background: rgba(255, 255, 255, 0.28) !important;
+        }}
+
+        /* =====================================================================
+           TERMÔMETRO DE ATUALIZAÇÃO (SEMPRE VISÍVEL)
+           ===================================================================== */
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-thermo-anchor) {{
+            background: var(--mobills-card) !important;
+            border: 1px solid var(--mobills-border) !important;
+            border-radius: 16px !important;
+            padding: 8px 14px !important;
+            margin-bottom: 10px !important;
+            box-shadow: var(--shadow-card) !important;
+        }}
+        .mb-thermo-wrap {{
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }}
+        .mb-thermo-top {{
             display: flex;
             align-items: center;
-            gap: 11px;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 0.76rem;
         }}
-        .mobills-arrow-circle {{
+        .mb-thermo-label {{
+            font-weight: 700;
+            color: var(--mobills-text);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }}
+        .mb-thermo-dot {{
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #00B86B;
+            display: inline-block;
+        }}
+        .mb-thermo-time {{
+            color: var(--mobills-text-sec);
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }}
+        .mb-thermo-bar-bg {{
+            width: 100%;
+            height: 6px;
+            border-radius: 999px;
+            background: var(--mobills-track-bg);
+            overflow: hidden;
+        }}
+        .mb-thermo-bar-fill {{
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #00B86B 0%, #7C3AED 100%);
+        }}
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-thermo-anchor) div.stButton > button {{
+            min-height: 34px !important;
+            height: 34px !important;
+            padding: 0 12px !important;
+            border-radius: 999px !important;
+            font-size: 0.78rem !important;
+            background: var(--mobills-pill-soft) !important;
+            color: var(--mobills-pill-soft-txt) !important;
+            border: none !important;
+        }}
+
+        /* =====================================================================
+           NAVEGAÇÃO INFERIOR / SUPERIOR EM PÍLULAS MOBILLS
+           ===================================================================== */
+        div[data-testid="stTabs"] [role="tablist"] {{
+            background-color: var(--mobills-card);
+            padding: 5px;
+            border-radius: 16px;
+            border: 1px solid var(--mobills-border);
+            box-shadow: var(--shadow-card);
+            gap: 6px;
+            overflow-x: auto;
+            flex-wrap: nowrap !important;
+            scrollbar-width: none;
+            margin-bottom: 10px;
+        }}
+        div[data-testid="stTabs"] [role="tablist"]::-webkit-scrollbar {{ display: none; }}
+        div[data-testid="stTabs"] button[role="tab"] {{
+            border-radius: 12px !important;
+            padding: 8px 16px !important;
+            font-weight: 700 !important;
+            font-size: 0.85rem !important;
+            color: var(--mobills-text-sec) !important;
+            background: transparent !important;
+            border: none !important;
+            white-space: nowrap !important;
+        }}
+        div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {{
+            background: #6D28D9 !important;
+            color: #FFFFFF !important;
+        }}
+        div[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+        div[data-testid="stTabs"] [data-baseweb="tab-border"] {{
+            display: none !important;
+        }}
+
+        /* =====================================================================
+           PÍLULAS DE FILTRO FÁCIL (ESTILO SEGMENTED CONTROL DO MOBILLS)
+           ===================================================================== */
+        div[data-testid="stSegmentedControl"] {{
+            overflow-x: auto !important;
+            scrollbar-width: none !important;
+        }}
+        div[data-testid="stSegmentedControl"]::-webkit-scrollbar {{ display: none; }}
+        div[data-testid="stSegmentedControl"] button {{
+            border-radius: 999px !important;
+            font-weight: 700 !important;
+            font-size: 0.8rem !important;
+            padding: 5px 14px !important;
+            white-space: nowrap !important;
+        }}
+        div[data-testid="stSegmentedControl"] button[aria-checked="true"],
+        div[data-testid="stSegmentedControl"] button[aria-selected="true"] {{
+            background-color: #6D28D9 !important;
+            color: #FFFFFF !important;
+            border-color: #6D28D9 !important;
+        }}
+
+        /* SELETOR DE MÊS (< OUTUBRO 2026 >) */
+        div[data-testid="stHorizontalBlock"]:has(.mb-month-nav) {{
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            margin: 6px 0 8px 0 !important;
+        }}
+        div[data-testid="stHorizontalBlock"]:has(.mb-month-nav) > div[data-testid="stColumn"] {{
+            width: auto !important;
+            min-width: 0 !important;
+        }}
+        div[data-testid="stHorizontalBlock"]:has(.mb-month-nav) > div[data-testid="stColumn"]:nth-child(2) {{
+            flex: 1 1 auto !important;
+        }}
+        div[data-testid="stHorizontalBlock"]:has(.mb-month-nav) div.stButton > button {{
+            min-height: 36px !important;
+            height: 36px !important;
+            width: 40px !important;
+            padding: 0 !important;
+            border-radius: 999px !important;
+            background: var(--mobills-card-alt) !important;
+            color: var(--mobills-text) !important;
+            border: 1px solid var(--mobills-border) !important;
+            font-weight: 800 !important;
+        }}
+        .mb-month-label {{
+            text-align: center;
+            font-size: 0.96rem;
+            font-weight: 800;
+            color: var(--mobills-text);
+            letter-spacing: -0.01em;
+        }}
+
+        /* =====================================================================
+           LISTA RANKEADA ESTILO MOBILLS (ÍCONE CIRCULAR + VALOR + %)
+           ===================================================================== */
+        .mb-rank-list {{
+            margin-top: 6px;
+        }}
+        .mb-rank-row {{
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 11px 4px;
+            border-bottom: 1px solid var(--mobills-row-line);
+            gap: 12px;
+        }}
+        .mb-rank-row:last-child {{
+            border-bottom: none;
+        }}
+        .mb-rank-left {{
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }}
+        .mb-rank-circle {{
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.08rem;
+            color: #FFFFFF !important;
+            flex-shrink: 0;
+        }}
+        .mb-rank-title {{
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: var(--mobills-text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }}
+        .mb-rank-sub {{
+            font-size: 0.74rem;
+            color: var(--mobills-text-sec);
+            font-weight: 500;
+        }}
+        .mb-rank-right {{
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+            flex-shrink: 0;
+        }}
+        .mb-rank-val {{
+            font-size: 0.92rem;
+            font-weight: 800;
+            color: var(--mobills-red);
+        }}
+        .mb-rank-pct {{
+            font-size: 0.74rem;
+            font-weight: 600;
+            color: var(--mobills-text-sec);
+        }}
+
+        /* RESUMO SALDO / RECEITAS / DESPESAS */
+        .mb-summary-strip {{
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+            margin-bottom: 12px;
+        }}
+        .mb-sum-card {{
+            background: var(--mobills-card);
+            border: 1px solid var(--mobills-border);
+            border-radius: 16px;
+            padding: 12px 14px;
+            box-shadow: var(--shadow-card);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }}
+        .mb-sum-dot {{
             width: 34px;
             height: 34px;
             border-radius: 50%;
@@ -278,87 +541,48 @@ def injetar_estilo_mobills(dark_mode: bool = False):
             align-items: center;
             justify-content: center;
             font-weight: 800;
-            font-size: 1rem;
+            font-size: 0.95rem;
+            color: #FFFFFF !important;
             flex-shrink: 0;
         }}
-        .mobills-arrow-up {{ background: #00B86B; }}
-        .mobills-arrow-down {{ background: #FF3B5C; }}
-        .mobills-pill-info {{ min-width: 0; }}
-        .mobills-pill-title {{ font-size: 0.74rem; opacity: 0.88; font-weight: 500; }}
-        .mobills-pill-amount {{
-            font-size: clamp(0.95rem, 2.2vw, 1.15rem);
+        .mb-sum-lbl {{
+            font-size: 0.73rem;
+            font-weight: 600;
+            color: var(--mobills-text-sec);
+        }}
+        .mb-sum-val {{
+            font-size: clamp(0.95rem, 2vw, 1.15rem);
             font-weight: 800;
+            color: var(--mobills-text);
             font-variant-numeric: tabular-nums;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
         }}
 
-        /* NAVEGAÇÃO ESTILO APP MOBILLS */
-        div[data-testid="stTabs"] [role="tablist"] {{
-            background-color: var(--mobills-card);
-            padding: 6px;
-            border-radius: 18px;
-            border: 1px solid var(--mobills-border);
-            box-shadow: var(--shadow-card);
-            gap: 6px;
-            overflow-x: auto;
-            flex-wrap: nowrap !important;
-            scrollbar-width: none;
-            margin-bottom: 14px;
-        }}
-        div[data-testid="stTabs"] [role="tablist"]::-webkit-scrollbar {{
-            display: none;
-        }}
-        div[data-testid="stTabs"] button[role="tab"] {{
-            border-radius: 12px !important;
-            padding: 9px 16px !important;
-            font-weight: 700 !important;
-            font-size: 0.86rem !important;
-            color: var(--mobills-text-sec) !important;
-            background: transparent !important;
-            border: none !important;
-            white-space: nowrap !important;
-        }}
-        div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {{
-            background: linear-gradient(135deg, #6D28D9 0%, #8B5CF6 100%) !important;
-            color: #FFFFFF !important;
-            box-shadow: 0 4px 12px rgba(109, 40, 217, 0.25) !important;
-        }}
-        div[data-testid="stTabs"] [data-baseweb="tab-highlight"],
-        div[data-testid="stTabs"] [data-baseweb="tab-border"] {{
-            display: none !important;
-        }}
-
-        /* CARDS, CARTÕES DE CRÉDITO & ORÇAMENTO MOBILLS */
+        /* CARTÕES DE CRÉDITO & ORÇAMENTO */
         .mb-card-header {{
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-bottom: 10px;
+            margin-bottom: 8px;
         }}
         .mb-card-title {{
-            font-size: 0.98rem;
+            font-size: 0.96rem;
             font-weight: 800;
             color: var(--mobills-text);
             margin: 0;
         }}
         .mb-card-badge {{
-            font-size: 0.74rem;
+            font-size: 0.73rem;
             font-weight: 700;
             color: var(--mobills-pill-soft-txt);
             background: var(--mobills-pill-soft);
             padding: 3px 10px;
             border-radius: 999px;
         }}
-
         .mb-cc-item {{
-            padding: 12px 0;
+            padding: 10px 0;
             border-bottom: 1px solid var(--mobills-row-line);
         }}
-        .mb-cc-item:last-child {{
-            border-bottom: none;
-        }}
+        .mb-cc-item:last-child {{ border-bottom: none; }}
         .mb-cc-top {{
             display: flex;
             align-items: center;
@@ -366,140 +590,59 @@ def injetar_estilo_mobills(dark_mode: bool = False):
             gap: 8px;
             margin-bottom: 6px;
         }}
-        .mb-cc-left {{
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            min-width: 0;
-        }}
+        .mb-cc-left {{ display: flex; align-items: center; gap: 10px; min-width: 0; }}
         .mb-cc-chip {{
-            width: 38px;
-            height: 38px;
-            border-radius: 12px;
+            width: 36px; height: 36px; border-radius: 11px;
             background: linear-gradient(135deg, #5B21B6 0%, #8B5CF6 100%);
             color: #FFFFFF !important;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.05rem;
-            flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0;
         }}
         .mb-cc-name {{
-            font-size: 0.9rem;
-            font-weight: 800;
-            color: var(--mobills-text);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
+            font-size: 0.88rem; font-weight: 800; color: var(--mobills-text);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }}
-        .mb-cc-dates {{
-            font-size: 0.72rem;
-            color: var(--mobills-text-sec);
-        }}
+        .mb-cc-dates {{ font-size: 0.72rem; color: var(--mobills-text-sec); }}
         .mb-cc-status {{
-            font-size: 0.7rem;
-            font-weight: 700;
-            padding: 2px 8px;
-            border-radius: 999px;
-            white-space: nowrap;
-            flex-shrink: 0;
+            font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+            white-space: nowrap; flex-shrink: 0;
         }}
         .mb-cc-status.open {{ background: #E6F9F0; color: #009E5C; }}
         .mb-cc-status.today {{ background: #FEF3C7; color: #B45309; }}
         .mb-cc-status.closed {{ background: #FFEBEE; color: #E11D48; }}
         .mb-cc-nums {{
-            display: flex;
-            justify-content: space-between;
-            font-size: 0.76rem;
-            color: var(--mobills-text-sec);
-            margin-top: 6px;
-            font-variant-numeric: tabular-nums;
+            display: flex; justify-content: space-between; font-size: 0.75rem;
+            color: var(--mobills-text-sec); margin-top: 5px; font-variant-numeric: tabular-nums;
         }}
-        .mb-cc-nums strong {{
-            color: var(--mobills-text);
-        }}
-
-        .mb-account-row {{
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 10px 4px;
-            border-bottom: 1px solid var(--mobills-row-line);
-        }}
-        .mb-account-row:last-child {{ border-bottom: none; }}
-        .mb-account-left {{ display: flex; align-items: center; gap: 11px; }}
-        .mb-account-icon {{
-            width: 38px;
-            height: 38px;
-            border-radius: 12px;
-            background: var(--mobills-pill-soft);
-            color: var(--mobills-pill-soft-txt);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.1rem;
-        }}
-        .mb-account-name {{ font-size: 0.88rem; font-weight: 700; color: var(--mobills-text); }}
-        .mb-account-sub {{ font-size: 0.73rem; color: var(--mobills-text-sec); }}
-        .mb-account-val {{
-            font-size: 0.92rem;
-            font-weight: 800;
-            color: var(--mobills-text);
-            font-variant-numeric: tabular-nums;
-        }}
-
-        .mb-cat-legend-row {{
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 7px 0;
-            border-bottom: 1px dashed var(--mobills-row-line);
-            font-size: 0.82rem;
-        }}
-        .mb-cat-legend-row:last-child {{ border-bottom: none; }}
-        .mb-cat-dot-wrap {{ display: flex; align-items: center; gap: 8px; min-width: 0; }}
-        .mb-cat-dot {{ width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }}
-        .mb-cat-name {{
-            font-weight: 700;
-            color: var(--mobills-text);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }}
-        .mb-cat-vals {{ text-align: right; font-variant-numeric: tabular-nums; flex-shrink: 0; color: var(--mobills-text); }}
-        .mb-cat-pct {{ font-size: 0.72rem; font-weight: 700; color: var(--mobills-text-sec); margin-left: 6px; }}
-
-        .mb-budget-item {{ padding: 10px 0; border-bottom: 1px solid var(--mobills-row-line); }}
-        .mb-budget-item:last-child {{ border-bottom: none; }}
-        .mb-budget-head {{ display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; gap: 8px; }}
-        .mb-budget-cat-left {{ display: flex; align-items: center; gap: 9px; }}
-        .mb-budget-circle {{
-            width: 30px; height: 30px; border-radius: 50%;
-            display: flex; align-items: center; justify-content: center; font-size: 0.9rem;
-        }}
-        .mb-budget-title {{ font-size: 0.86rem; font-weight: 700; color: var(--mobills-text); }}
-        .mb-budget-right {{ text-align: right; font-variant-numeric: tabular-nums; }}
-        .mb-budget-spent {{ font-size: 0.84rem; font-weight: 800; color: var(--mobills-text); }}
-        .mb-budget-rem {{ font-size: 0.72rem; color: var(--mobills-text-sec); }}
+        .mb-cc-nums strong {{ color: var(--mobills-text); }}
         .mb-progress-bg {{
             width: 100%; height: 8px; background: var(--mobills-track-bg);
             border-radius: 999px; overflow: hidden;
         }}
         .mb-progress-bar {{ height: 100%; border-radius: 999px; }}
 
+        .mb-budget-item {{ padding: 9px 0; border-bottom: 1px solid var(--mobills-row-line); }}
+        .mb-budget-item:last-child {{ border-bottom: none; }}
+        .mb-budget-head {{ display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; gap: 8px; }}
+        .mb-budget-cat-left {{ display: flex; align-items: center; gap: 9px; }}
+        .mb-budget-circle {{
+            width: 30px; height: 30px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; font-size: 0.9rem;
+        }}
+        .mb-budget-title {{ font-size: 0.85rem; font-weight: 700; color: var(--mobills-text); }}
+        .mb-budget-right {{ text-align: right; font-variant-numeric: tabular-nums; }}
+        .mb-budget-spent {{ font-size: 0.83rem; font-weight: 800; color: var(--mobills-text); }}
+        .mb-budget-rem {{ font-size: 0.71rem; color: var(--mobills-text-sec); }}
+
+        /* TIMELINE DE TRANSAÇÕES */
         .mb-date-header {{
-            font-size: 0.78rem;
-            font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            color: var(--mobills-pill-soft-txt);
-            margin: 14px 2px 6px 2px;
+            font-size: 0.76rem; font-weight: 800; text-transform: uppercase;
+            letter-spacing: 0.04em; color: var(--mobills-pill-soft-txt); margin: 12px 2px 6px 2px;
         }}
         .mb-tx-card {{
             background: var(--mobills-card);
             border: 1px solid var(--mobills-border);
             border-radius: 16px;
-            padding: 11px 14px;
+            padding: 10px 14px;
             margin-bottom: 7px;
             display: flex;
             align-items: center;
@@ -509,97 +652,69 @@ def injetar_estilo_mobills(dark_mode: bool = False):
         }}
         .mb-tx-left {{ display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1; }}
         .mb-tx-icon {{
-            width: 40px; height: 40px; border-radius: 50%;
-            display: flex; align-items: center; justify-content: center;
-            font-size: 1.05rem; flex-shrink: 0;
+            width: 38px; height: 38px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0;
         }}
         .mb-tx-body {{ min-width: 0; flex: 1; }}
         .mb-tx-title {{
-            font-size: 0.88rem; font-weight: 700; color: var(--mobills-text);
-            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 3px;
+            font-size: 0.87rem; font-weight: 700; color: var(--mobills-text);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 2px;
         }}
         .mb-tx-sub {{
             display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
-            font-size: 0.73rem; color: var(--mobills-text-sec);
+            font-size: 0.72rem; color: var(--mobills-text-sec);
         }}
         .mb-tag-cat {{
-            background: var(--mobills-pill-soft);
-            color: var(--mobills-pill-soft-txt);
+            background: var(--mobills-pill-soft); color: var(--mobills-pill-soft-txt);
             padding: 1px 7px; border-radius: 999px; font-weight: 700;
         }}
         .mb-tag-user {{
-            background: var(--mobills-user-soft);
-            color: var(--mobills-user-txt);
+            background: var(--mobills-user-soft); color: var(--mobills-user-txt);
             padding: 1px 7px; border-radius: 999px; font-weight: 600;
         }}
         .mb-tx-val {{
-            font-size: 0.94rem; font-weight: 800; font-variant-numeric: tabular-nums;
+            font-size: 0.92rem; font-weight: 800; font-variant-numeric: tabular-nums;
             white-space: nowrap; flex-shrink: 0;
         }}
         .mb-tx-val.rec {{ color: var(--mobills-green) !important; }}
         .mb-tx-val.desp {{ color: var(--mobills-red) !important; }}
 
-        .mb-kpi-strip {{
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 10px;
-            margin-bottom: 14px;
-        }}
-        .mb-kpi-mini {{
-            background: var(--mobills-card);
-            border: 1px solid var(--mobills-border);
-            border-radius: 16px;
-            padding: 12px 14px;
-            box-shadow: var(--shadow-card);
-        }}
-        .mb-kpi-mini-lbl {{ font-size: 0.73rem; font-weight: 600; color: var(--mobills-text-sec); }}
-        .mb-kpi-mini-val {{
-            font-size: 1.02rem; font-weight: 800; color: var(--mobills-text);
-            font-variant-numeric: tabular-nums; margin-top: 2px;
-        }}
-        .mb-kpi-mini-sub {{
-            font-size: 0.72rem; color: var(--mobills-pill-soft-txt); font-weight: 600;
-            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-        }}
-
+        /* TELA DE LOGIN */
         .mobills-login-card {{
             background: linear-gradient(135deg, #3B0764 0%, #6D28D9 60%, #8B5CF6 100%);
             color: #FFFFFF !important;
-            padding: 30px 24px;
-            border-radius: 24px;
+            padding: 28px 22px;
+            border-radius: 22px;
             text-align: center;
             box-shadow: var(--shadow-hero);
-            margin-bottom: 16px;
+            margin-bottom: 14px;
         }}
         .mobills-login-card * {{ color: #FFFFFF !important; }}
 
         div.stButton > button {{
-            min-height: 46px !important;
-            border-radius: 14px !important;
+            min-height: 44px !important;
+            border-radius: 13px !important;
             font-weight: 700 !important;
-            font-size: 0.9rem !important;
+            font-size: 0.88rem !important;
         }}
         div.stButton > button[kind="primary"] {{
-            background: linear-gradient(135deg, #6D28D9 0%, #8B5CF6 100%) !important;
+            background: #6D28D9 !important;
             border: none !important;
             color: #FFFFFF !important;
-            box-shadow: 0 4px 14px rgba(109, 40, 217, 0.28) !important;
         }}
 
         @media (max-width: 768px) {{
             .block-container {{
-                padding-top: 0.65rem !important;
-                padding-left: 0.75rem !important;
-                padding-right: 0.75rem !important;
+                padding-top: 0.5rem !important;
+                padding-left: 0.65rem !important;
+                padding-right: 0.65rem !important;
             }}
-            .mobills-hero {{ padding: 16px 16px 18px 16px; border-radius: 20px; }}
-            .mobills-hero-pills {{ gap: 8px; }}
-            .mobills-pill-box {{ padding: 9px 10px; gap: 8px; }}
-            .mobills-arrow-circle {{ width: 28px; height: 28px; font-size: 0.85rem; }}
-            .mb-kpi-strip {{ grid-template-columns: 1fr; gap: 8px; }}
-            .mb-kpi-mini {{
-                display: flex; align-items: center; justify-content: space-between;
-                padding: 10px 14px;
+            .mb-summary-strip {{
+                grid-template-columns: 1fr;
+                gap: 7px;
+            }}
+            .mb-sum-card {{
+                padding: 10px 12px;
             }}
         }}
         </style>
@@ -612,6 +727,10 @@ def formatar_brl(valor: float, ocultar: bool = False) -> str:
     if ocultar:
         return "R$ •••••"
     return f"R$ {valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def formatar_pct_br(valor: float) -> str:
+    return f"{valor:.2f}%".replace(".", ",")
 
 
 def formatar_mes_extenso(mes_ref: str) -> str:
@@ -650,10 +769,10 @@ def verificar_acesso() -> bool:
         st.markdown(
             """
             <div class="mobills-login-card">
-                <div style="font-size: 2.4rem; margin-bottom: 6px;">💜</div>
-                <div style="font-size: 1.4rem; font-weight: 800; letter-spacing: -0.02em;">Finanças da Família</div>
-                <div style="font-size: 0.84rem; opacity: 0.88; margin-top: 4px;">
-                    Gestão financeira familiar • Celular & Computador
+                <div style="font-size: 2.2rem; margin-bottom: 6px;">💜</div>
+                <div style="font-size: 1.35rem; font-weight: 800;">Finanças da Família</div>
+                <div style="font-size: 0.82rem; opacity: 0.88; margin-top: 4px;">
+                    Acesso protegido • Celular & Computador
                 </div>
             </div>
             """,
@@ -694,7 +813,7 @@ def obter_mapa_categorias(df_cat: pd.DataFrame) -> dict[str, list[str]]:
     return mapa
 
 
-def aplicar_tema_plotly(fig, dark_mode: bool = False, altura: int = 270):
+def aplicar_tema_plotly_sem_animacao(fig, dark_mode: bool = False, altura: int = 260):
     cor_texto = "#E2E8F0" if dark_mode else "#1E1B4B"
     cor_grid = "rgba(148, 163, 184, 0.14)" if dark_mode else "rgba(15, 23, 42, 0.06)"
     fig.update_layout(
@@ -702,7 +821,8 @@ def aplicar_tema_plotly(fig, dark_mode: bool = False, altura: int = 270):
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         dragmode=False,
-        margin=dict(t=10, b=8, l=6, r=6),
+        transition={"duration": 0},
+        margin=dict(t=8, b=8, l=6, r=6),
         height=altura,
         hoverlabel=dict(
             bgcolor="#4C1D95",
@@ -715,53 +835,117 @@ def aplicar_tema_plotly(fig, dark_mode: bool = False, altura: int = 270):
     return fig
 
 
-def renderizar_hero_mobills(
-    mes_sel: str,
-    saldo: float,
-    receitas: float,
-    despesas: float,
-    taxa_poupanca: float,
+def renderizar_cabecalho_unificado(qtd_lanc: int):
+    with st.container(border=True):
+        st.markdown('<span class="mb-header-anchor"></span>', unsafe_allow_html=True)
+        c_brand, c_eye, c_dark, c_exit = st.columns([4, 0.65, 0.65, 1.05])
+        with c_brand:
+            st.markdown(
+                f"""
+                <span class="mb-inline-row"></span>
+                <div class="mb-header-brand">
+                    <div class="mb-header-logo">💜</div>
+                    <div style="min-width:0;">
+                        <div class="mb-header-title">Finanças da Família</div>
+                        <div class="mb-header-sub">Gestão Integrada • {qtd_lanc} lançamentos</div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        with c_eye:
+            icone_olho = "🙈" if st.session_state.get("ocultar_valores", False) else "👁️"
+            if st.button(icone_olho, key="hdr_btn_ocultar", help="Ocultar ou mostrar valores"):
+                st.session_state["ocultar_valores"] = not st.session_state.get("ocultar_valores", False)
+                st.rerun()
+        with c_dark:
+            icone_tema = "☀️" if st.session_state.get("modo_escuro_mobills", False) else "🌙"
+            if st.button(icone_tema, key="hdr_btn_tema", help="Alternar modo claro/escuro"):
+                st.session_state["modo_escuro_mobills"] = not st.session_state.get("modo_escuro_mobills", False)
+                st.rerun()
+        with c_exit:
+            if st.button("🔒 Sair", key="hdr_btn_sair"):
+                st.session_state["autenticado"] = False
+                st.rerun()
+
+
+def renderizar_termometro_atualizacao(hora_sync: str, qtd_lanc: int, pct_classificado: float):
+    with st.container(border=True):
+        st.markdown('<span class="mb-thermo-anchor"></span>', unsafe_allow_html=True)
+        c_info, c_btn = st.columns([4.5, 1.15])
+        with c_info:
+            st.markdown(
+                f"""
+                <span class="mb-inline-row"></span>
+                <div class="mb-thermo-wrap">
+                    <div class="mb-thermo-top">
+                        <span class="mb-thermo-label">
+                            <span class="mb-thermo-dot"></span>
+                            Termômetro de Atualização • 100% Online ({pct_classificado:.0f}% classificados)
+                        </span>
+                        <span class="mb-thermo-time">Sincronizado: {html.escape(hora_sync)}</span>
+                    </div>
+                    <div class="mb-thermo-bar-bg">
+                        <div class="mb-thermo-bar-fill" style="width: 100%;"></div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        with c_btn:
+            if st.button("🔄 Atualizar", key="thermo_btn_sync"):
+                st.cache_data.clear()
+                st.rerun()
+
+
+def renderizar_lista_rankeada_mobills(
+    df_agrupado: pd.DataFrame,
+    col_nome: str,
+    total_geral: float,
     ocultar: bool,
+    modo: str = "categoria",
 ):
-    mes_titulo = formatar_mes_extenso(mes_sel)
-    st.markdown(
-        f"""
-        <div class="mobills-hero">
-            <div class="mobills-hero-top">
-                <div class="mobills-brand">
-                    <div class="mobills-avatar">👨‍👩‍👧‍👦</div>
-                    <div>
-                        <div class="mobills-greeting">Finanças da Família</div>
-                        <div style="font-size: 0.74rem; opacity: 0.85;">Controle Familiar Integrado</div>
+    linhas_html = ['<div class="mb-rank-list">']
+    for idx, r in df_agrupado.iterrows():
+        nome_raw = str(r[col_nome])
+        nome_safe = html.escape(nome_raw)
+        valor = float(r["valor"])
+        qtd = int(r["qtd"]) if "qtd" in r else 0
+        pct = (valor / total_geral * 100) if total_geral > 0 else 0.0
+        cor_ciclo = MOBILLS_PALETTE[idx % len(MOBILLS_PALETTE)]
+
+        if modo == "categoria":
+            icone, cor_cat, _ = CATEGORIA_STYLE.get(nome_raw, ("📌", cor_ciclo, "#F3E8FF"))
+            cor_fundo = cor_cat
+            subtitulo = f"Porcentagem • {qtd} lançamento(s)" if qtd > 0 else "Porcentagem"
+        elif modo == "conta":
+            icone = "💳"
+            cor_fundo = cor_ciclo
+            subtitulo = f"Conta / Cartão • {qtd} lançamento(s)"
+        else:
+            icone = "👤"
+            cor_fundo = cor_ciclo
+            subtitulo = f"Membro da família • {qtd} lançamento(s)"
+
+        linhas_html.append(
+            f"""
+            <div class="mb-rank-row">
+                <div class="mb-rank-left">
+                    <div class="mb-rank-circle" style="background: {cor_fundo};">{icone}</div>
+                    <div style="min-width:0;">
+                        <div class="mb-rank-title">{nome_safe}</div>
+                        <div class="mb-rank-sub">{subtitulo}</div>
                     </div>
                 </div>
-                <div class="mobills-period-pill">📅 {html.escape(mes_titulo)}</div>
-            </div>
-            <div class="mobills-balance-center">
-                <div class="mobills-balance-label">Saldo do período</div>
-                <div class="mobills-balance-value">{formatar_brl(saldo, ocultar)}</div>
-                <div class="mobills-balance-sub">Economia mensal: <b>{taxa_poupanca:.1f}%</b> da receita</div>
-            </div>
-            <div class="mobills-hero-pills">
-                <div class="mobills-pill-box">
-                    <div class="mobills-arrow-circle mobills-arrow-up">↑</div>
-                    <div class="mobills-pill-info">
-                        <div class="mobills-pill-title">Receitas</div>
-                        <div class="mobills-pill-amount">{formatar_brl(receitas, ocultar)}</div>
-                    </div>
-                </div>
-                <div class="mobills-pill-box">
-                    <div class="mobills-arrow-circle mobills-arrow-down">↓</div>
-                    <div class="mobills-pill-info">
-                        <div class="mobills-pill-title">Despesas</div>
-                        <div class="mobills-pill-amount">{formatar_brl(despesas, ocultar)}</div>
-                    </div>
+                <div class="mb-rank-right">
+                    <div class="mb-rank-val">{formatar_brl(valor, ocultar)}</div>
+                    <div class="mb-rank-pct">{formatar_pct_br(pct)}</div>
                 </div>
             </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+            """
+        )
+    linhas_html.append("</div>")
+    st.markdown("".join(linhas_html), unsafe_allow_html=True)
 
 
 def renderizar_cartoes_credito_mobills(
@@ -776,7 +960,7 @@ def renderizar_cartoes_credito_mobills(
         return
 
     df_c = df_cartoes.copy()
-    if titular_sel != "Todos os membros":
+    if titular_sel != "Todos":
         df_c = df_c[df_c["titular"].isin([titular_sel, "Família / Casa"])]
 
     if df_c.empty:
@@ -807,7 +991,7 @@ def renderizar_cartoes_credito_mobills(
         elif pct_uso >= 70:
             cor_barra = "#F59E0B"
         else:
-            cor_barra = "#7C3AED"
+            cor_barra = "#6D28D9"
 
         if mes_sel < mes_corrente:
             status_cls, status_txt = "closed", "Fatura fechada"
@@ -828,8 +1012,8 @@ def renderizar_cartoes_credito_mobills(
                     <div class="mb-cc-left">
                         <div class="mb-cc-chip">💳</div>
                         <div style="min-width:0;">
-                            <div class="mb-cc-name">{html.escape(nome_cartao)} <span style="font-weight:500; font-size:0.75rem; opacity:0.78;">({html.escape(tit_cartao)})</span></div>
-                            <div class="mb-cc-dates">Fecha dia {dia_fech:02d} • Vence dia {dia_venc:02d}</div>
+                            <div class="mb-cc-name">{html.escape(nome_cartao)} <span style="font-weight:500; font-size:0.74rem; opacity:0.78;">({html.escape(tit_cartao)})</span></div>
+                            <div class="mb-cc-dates">Fecha todo dia {dia_fech:02d} • Vence dia {dia_venc:02d}</div>
                         </div>
                     </div>
                     <span class="mb-cc-status {status_cls}">{status_txt}</span>
@@ -838,7 +1022,7 @@ def renderizar_cartoes_credito_mobills(
                     <div class="mb-progress-bar" style="width: {largura:.1f}%; background: {cor_barra};"></div>
                 </div>
                 <div class="mb-cc-nums">
-                    <span>Fatura: <strong>{formatar_brl(fatura_atual, ocultar)}</strong> ({pct_uso:.0f}%)</span>
+                    <span>Fatura: <strong>{formatar_brl(fatura_atual, ocultar)}</strong> ({pct_uso:.1f}%)</span>
                     <span>Disponível: <strong>{formatar_brl(disponivel, ocultar)}</strong></span>
                 </div>
             </div>
@@ -899,12 +1083,18 @@ def renderizar_planejamento_mobills(comp_df: pd.DataFrame, ocultar: bool):
 # ==============================================================================
 if "modo_escuro_mobills" not in st.session_state:
     st.session_state["modo_escuro_mobills"] = False
+if "ocultar_valores" not in st.session_state:
+    st.session_state["ocultar_valores"] = False
+
+injetar_estilo_mobills(st.session_state["modo_escuro_mobills"])
 
 if not verificar_acesso():
-    injetar_estilo_mobills(st.session_state["modo_escuro_mobills"])
     st.stop()
 
-df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes = carregar_dados()
+df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes, hora_sync = carregar_dados()
+ocultar_valores = st.session_state["ocultar_valores"]
+modo_escuro = st.session_state["modo_escuro_mobills"]
+
 mapa_cats = obter_mapa_categorias(df_cat)
 lista_categorias = sorted(list(mapa_cats.keys()))
 
@@ -916,26 +1106,23 @@ lista_titulares = sorted(
     )
 )
 
-col_u1, col_u2, col_u3, col_u4 = st.columns([2.4, 1.15, 1.25, 0.85])
-with col_u1:
-    st.caption(f"☁️ Sincronizado • {len(df_lanc)} lançamentos")
-with col_u2:
-    modo_escuro = st.toggle("🌙 Escuro", key="modo_escuro_mobills")
-with col_u3:
-    ocultar_valores = st.toggle("👁️ Ocultar", value=False, key="toggle_privacidade_mobills")
-with col_u4:
-    if st.button("🔒 Sair", use_container_width=True, key="btn_bloquear_topo"):
-        st.session_state["autenticado"] = False
-        st.rerun()
+total_lancamentos = len(df_lanc)
+qtd_classificados = int((df_lanc["categoria"] != "A Classificar").sum()) if total_lancamentos > 0 else 0
+pct_classificado = (qtd_classificados / total_lancamentos * 100) if total_lancamentos > 0 else 100.0
 
-injetar_estilo_mobills(modo_escuro)
+# 1. Cabeçalho Roxo Unificado com Botão Sair + Ocultar + Tema integrados na mesma linha
+renderizar_cabecalho_unificado(total_lancamentos)
 
+# 2. Termômetro de Atualização Sempre Visível
+renderizar_termometro_atualizacao(hora_sync, total_lancamentos, pct_classificado)
+
+# 3. Abas Principais Estilo Mobills
 aba_painel, aba_lancar, aba_extrato, aba_config = st.tabs(
-    ["🏠 Início", "➕ Novo / Importar", "🧾 Transações", "⚙️ Mais & Metas"]
+    ["📊 Gráficos & Início", "➕ Novo / Importar", "🧾 Transações", "⚙️ Mais & Cartões"]
 )
 
 # ==============================================================================
-# ABA 1: INÍCIO (DASHBOARD MOBILLS)
+# ABA 1: GRÁFICOS & INÍCIO (LAYOUT MOBILLS DA IMAGEM DE REFERÊNCIA)
 # ==============================================================================
 with aba_painel:
     meses_com_dados = sorted(df_lanc["mes_ref"].dropna().unique().tolist(), reverse=True)
@@ -944,48 +1131,195 @@ with aba_painel:
     if mes_atual not in meses_disponiveis:
         meses_disponiveis = sorted(list(set(meses_disponiveis + [mes_atual])), reverse=True)
 
-    mes_default = st.session_state.get("ultimo_mes_importado")
-    if mes_default not in meses_disponiveis:
-        mes_default = meses_com_dados[0] if meses_com_dados else mes_atual
-
-    col_f1, col_f2, col_f3, col_f4 = st.columns(4)
-    with col_f1:
-        mes_sel = st.selectbox(
-            "Mês",
-            meses_disponiveis,
-            index=meses_disponiveis.index(mes_default),
-            format_func=formatar_mes_extenso,
-            key="painel_filtro_mes",
+    if "mes_sel_painel" not in st.session_state or st.session_state["mes_sel_painel"] not in meses_disponiveis:
+        ultimo_imp = st.session_state.get("ultimo_mes_importado")
+        st.session_state["mes_sel_painel"] = (
+            ultimo_imp if ultimo_imp in meses_disponiveis else (meses_com_dados[0] if meses_com_dados else mes_atual)
         )
-    with col_f2:
-        titulares_filtro = ["Todos os membros"] + sorted(df_lanc["titular"].dropna().unique().tolist())
-        titular_sel = st.selectbox("Membro", titulares_filtro, index=0, key="painel_filtro_titular")
-    with col_f3:
-        contas = ["Todas as contas"] + sorted(df_lanc["conta"].dropna().unique().tolist())
-        conta_sel = st.selectbox("Conta / Cartão", contas, index=0, key="painel_filtro_conta")
-    with col_f4:
-        cats_filtro = ["Todas categorias"] + sorted(df_lanc["categoria"].dropna().unique().tolist())
-        cat_sel = st.selectbox("Categoria", cats_filtro, index=0, key="painel_filtro_categoria")
+
+    mes_sel = st.session_state["mes_sel_painel"]
+    idx_mes = meses_disponiveis.index(mes_sel)
+
+    # FILTROS FÁCEIS EM PÍLULAS DE 1 TOQUE (MEMBRO & CONTA/CARTÃO)
+    opcoes_membro = ["Todos"] + sorted(df_lanc["titular"].dropna().unique().tolist())
+    opcoes_conta = ["Todas"] + sorted(df_lanc["conta"].dropna().unique().tolist())
+
+    col_pf1, col_pf2 = st.columns([1.15, 1])
+    with col_pf1:
+        st.caption("👤 Filtro rápido por Membro")
+        titular_sel = seletor_pilulas("Membro", opcoes_membro, "Todos", key="pill_filtro_membro")
+    with col_pf2:
+        st.caption("💳 Filtro rápido por Conta / Cartão")
+        conta_sel = seletor_pilulas("Conta", opcoes_conta, "Todas", key="pill_filtro_conta")
 
     df_mes = df_lanc[df_lanc["mes_ref"] == mes_sel].copy()
-    if titular_sel != "Todos os membros":
+    if titular_sel != "Todos":
         df_mes = df_mes[df_mes["titular"] == titular_sel]
-    if conta_sel != "Todas as contas":
+    if conta_sel != "Todas":
         df_mes = df_mes[df_mes["conta"] == conta_sel]
-    if cat_sel != "Todas categorias":
-        df_mes = df_mes[df_mes["categoria"] == cat_sel]
 
     receitas = df_mes[df_mes["tipo"] == "Receita"]["valor"].sum()
     despesas = df_mes[df_mes["tipo"] == "Despesa"]["valor"].sum()
     saldo = receitas - despesas
-    taxa_poupanca = ((saldo / receitas) * 100) if receitas > 0 else 0.0
 
-    renderizar_hero_mobills(mes_sel, saldo, receitas, despesas, taxa_poupanca, ocultar_valores)
+    # Faixa Compacta de Saldo, Receitas e Despesas
+    cor_saldo_dot = "#6D28D9" if saldo >= 0 else "#FF3B5C"
+    st.markdown(
+        f"""
+        <div class="mb-summary-strip">
+            <div class="mb-sum-card">
+                <div class="mb-sum-dot" style="background: {cor_saldo_dot};">⚖️</div>
+                <div>
+                    <div class="mb-sum-lbl">Saldo ({html.escape(formatar_mes_extenso(mes_sel))})</div>
+                    <div class="mb-sum-val">{formatar_brl(saldo, ocultar_valores)}</div>
+                </div>
+            </div>
+            <div class="mb-sum-card">
+                <div class="mb-sum-dot" style="background: #00B86B;">↑</div>
+                <div>
+                    <div class="mb-sum-lbl">Receitas</div>
+                    <div class="mb-sum-val" style="color: #00B86B;">{formatar_brl(receitas, ocultar_valores)}</div>
+                </div>
+            </div>
+            <div class="mb-sum-card">
+                <div class="mb-sum-dot" style="background: #FF3B5C;">↓</div>
+                <div>
+                    <div class="mb-sum-lbl">Despesas</div>
+                    <div class="mb-sum-val" style="color: #FF3B5C;">{formatar_brl(despesas, ocultar_valores)}</div>
+                </div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     df_desp = df_mes[df_mes["tipo"] == "Despesa"].copy()
 
-    col_cc_top, col_ct_top = st.columns(2)
-    with col_cc_top:
+    # BLOCO CENTRAL ESTILO MOBILLS (IGUAL À IMAGEM DE REFERÊNCIA)
+    col_esq, col_dir = st.columns([1.25, 1])
+
+    with col_esq:
+        with st.container(border=True):
+            # Pílulas de visão do gráfico (Despesas por categoria | Despesas por conta | Por membro | Evolução)
+            visao_grafico = seletor_pilulas(
+                "Visão do Gráfico",
+                ["Despesas por categoria", "Despesas por conta", "Por membro", "Evolução"],
+                "Despesas por categoria",
+                key="mobills_visao_grafico",
+            )
+
+            # Navegador de Mês Centralizado (< Outubro 2026 >) igual ao print do Mobills
+            c_prev, c_mid, c_next = st.columns([0.8, 3, 0.8])
+            with c_prev:
+                st.markdown('<span class="mb-month-nav"></span>', unsafe_allow_html=True)
+                # meses_disponiveis está em ordem decrescente: índice + 1 é o mês anterior
+                if st.button("◀", key="mes_prev_btn", disabled=(idx_mes >= len(meses_disponiveis) - 1)):
+                    st.session_state["mes_sel_painel"] = meses_disponiveis[idx_mes + 1]
+                    st.rerun()
+            with c_mid:
+                st.markdown(
+                    f'<div class="mb-month-label">{html.escape(formatar_mes_extenso(mes_sel))}</div>',
+                    unsafe_allow_html=True,
+                )
+            with c_next:
+                if st.button("▶", key="mes_next_btn", disabled=(idx_mes <= 0)):
+                    st.session_state["mes_sel_painel"] = meses_disponiveis[idx_mes - 1]
+                    st.rerun()
+
+            if visao_grafico == "Evolução":
+                df_evo = df_lanc.copy()
+                if titular_sel != "Todos":
+                    df_evo = df_evo[df_evo["titular"] == titular_sel]
+                if conta_sel != "Todas":
+                    df_evo = df_evo[df_evo["conta"] == conta_sel]
+                evo_grp = df_evo.groupby(["mes_ref", "tipo"], as_index=False)["valor"].sum()
+                if evo_grp.empty:
+                    st.info("Sem dados históricos para exibir evolução.")
+                else:
+                    fig_evo = px.bar(
+                        evo_grp,
+                        x="mes_ref",
+                        y="valor",
+                        color="tipo",
+                        barmode="group",
+                        color_discrete_map={"Receita": "#00B86B", "Despesa": "#FF3B5C"},
+                    )
+                    fig_evo.update_traces(marker_line_width=0)
+                    fig_evo.update_layout(
+                        xaxis_title="",
+                        yaxis_title="",
+                        legend_title="",
+                        yaxis=dict(showticklabels=not ocultar_valores),
+                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                    )
+                    aplicar_tema_plotly_sem_animacao(fig_evo, dark_mode=modo_escuro, altura=310)
+                    st.plotly_chart(fig_evo, use_container_width=True, config=PLOTLY_CONFIG, key="chart_evo_mobills")
+            else:
+                if df_desp.empty:
+                    st.info(f"Nenhuma despesa registrada em {formatar_mes_extenso(mes_sel)}.")
+                else:
+                    if visao_grafico == "Despesas por categoria":
+                        col_grp, modo_lista = "categoria", "categoria"
+                    elif visao_grafico == "Despesas por conta":
+                        col_grp, modo_lista = "conta", "conta"
+                    else:
+                        col_grp, modo_lista = "titular", "membro"
+
+                    resumo_grp = (
+                        df_desp.groupby(col_grp, as_index=False)
+                        .agg(valor=("valor", "sum"), qtd=("id_transacao", "count"))
+                        .sort_values("valor", ascending=False)
+                        .reset_index(drop=True)
+                    )
+
+                    cores_fatias = [
+                        CATEGORIA_STYLE.get(str(v), ("📌", MOBILLS_PALETTE[i % len(MOBILLS_PALETTE)], "#F3E8FF"))[1]
+                        if modo_lista == "categoria"
+                        else MOBILLS_PALETTE[i % len(MOBILLS_PALETTE)]
+                        for i, v in enumerate(resumo_grp[col_grp])
+                    ]
+
+                    fig_donut = px.pie(
+                        resumo_grp,
+                        values="valor",
+                        names=col_grp,
+                        hole=0.68,
+                        color_discrete_sequence=cores_fatias,
+                    )
+                    borda_donut = "#171426" if modo_escuro else "#FFFFFF"
+                    cor_sub_donut = "#A5B4FC" if modo_escuro else "#64748B"
+                    fig_donut.update_traces(
+                        textinfo="none",
+                        sort=False,
+                        marker=dict(line=dict(color=borda_donut, width=2)),
+                    )
+                    total_centro = "•••••" if ocultar_valores else formatar_brl(despesas)
+                    fig_donut.update_layout(
+                        showlegend=False,
+                        annotations=[
+                            dict(
+                                text=f"<span style='font-size:12px;color:{cor_sub_donut}'>Total</span><br><b>{total_centro}</b>",
+                                x=0.5,
+                                y=0.5,
+                                font_size=14,
+                                showarrow=False,
+                            )
+                        ],
+                    )
+                    aplicar_tema_plotly_sem_animacao(fig_donut, dark_mode=modo_escuro, altura=265)
+                    st.plotly_chart(fig_donut, use_container_width=True, config=PLOTLY_CONFIG, key=f"donut_{modo_lista}")
+
+                    # Lista Vertical Rankeada logo abaixo do Donut (igual à imagem do Mobills)
+                    renderizar_lista_rankeada_mobills(
+                        resumo_grp,
+                        col_nome=col_grp,
+                        total_geral=despesas,
+                        ocultar=ocultar_valores,
+                        modo=modo_lista,
+                    )
+
+    with col_dir:
+        # Card 1: Cartões de Crédito (Itaú Personalité + outros)
         with st.container(border=True):
             limite_global = df_cartoes["limite_total"].sum() if not df_cartoes.empty else 0.0
             badge_lim = f"Limite: {formatar_brl(limite_global, ocultar_valores)}" if limite_global > 0 else "Limites"
@@ -996,147 +1330,16 @@ with aba_painel:
             )
             renderizar_cartoes_credito_mobills(df_cartoes, df_desp, mes_sel, titular_sel, ocultar_valores)
 
-    with col_ct_top:
+        # Card 2: Planejamento Mensal (Orçamento)
         with st.container(border=True):
             st.markdown(
-                '<div class="mb-card-header"><span class="mb-card-title">🏦 Resumo por Conta / Cartão</span>'
-                '<span class="mb-card-badge">Consumo</span></div>',
+                '<div class="mb-card-header"><span class="mb-card-title">🎯 Planejamento Mensal</span>'
+                '<span class="mb-card-badge">Metas</span></div>',
                 unsafe_allow_html=True,
             )
             if df_desp.empty:
-                st.caption("Nenhuma despesa registrada neste período.")
+                st.caption("Sem despesas registradas neste mês para comparar com o orçamento.")
             else:
-                resumo_conta = (
-                    df_desp.groupby("conta", as_index=False)
-                    .agg(valor=("valor", "sum"), qtd=("id_transacao", "count"))
-                    .sort_values("valor", ascending=False)
-                )
-                acc_rows = []
-                for _, rct in resumo_conta.iterrows():
-                    pct_ct = (rct["valor"] / despesas * 100) if despesas > 0 else 0.0
-                    acc_rows.append(
-                        f"""
-                        <div class="mb-account-row">
-                            <div class="mb-account-left">
-                                <div class="mb-account-icon">💰</div>
-                                <div>
-                                    <div class="mb-account-name">{html.escape(str(rct['conta']))}</div>
-                                    <div class="mb-account-sub">{int(rct['qtd'])} lançamentos • {pct_ct:.0f}% do total</div>
-                                </div>
-                            </div>
-                            <div class="mb-account-val">{formatar_brl(rct['valor'], ocultar_valores)}</div>
-                        </div>
-                        """
-                    )
-                st.markdown("".join(acc_rows), unsafe_allow_html=True)
-
-    if df_desp.empty:
-        st.info(
-            f"Nenhuma despesa registrada em **{formatar_mes_extenso(mes_sel)}** para os filtros selecionados. "
-            "Acesse a aba **➕ Novo / Importar** para registrar um lançamento ou subir um extrato."
-        )
-    else:
-        qtd_tx = len(df_desp)
-        ticket_medio = despesas / qtd_tx if qtd_tx else 0.0
-        maior_gasto = df_desp.loc[df_desp["valor"].idxmax()]
-
-        st.markdown(
-            f"""
-            <div class="mb-kpi-strip">
-                <div class="mb-kpi-mini">
-                    <div class="mb-kpi-mini-lbl">🧾 Lançamentos no mês</div>
-                    <div class="mb-kpi-mini-val">{qtd_tx} despesas</div>
-                </div>
-                <div class="mb-kpi-mini">
-                    <div class="mb-kpi-mini-lbl">📊 Ticket médio</div>
-                    <div class="mb-kpi-mini-val">{formatar_brl(ticket_medio, ocultar_valores)}</div>
-                </div>
-                <div class="mb-kpi-mini">
-                    <div class="mb-kpi-mini-lbl">🔥 Maior gasto ({html.escape(str(maior_gasto['titular']))})</div>
-                    <div class="mb-kpi-mini-val">{formatar_brl(maior_gasto['valor'], ocultar_valores)}</div>
-                    <div class="mb-kpi-mini-sub">{html.escape(str(maior_gasto['descricao']))}</div>
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        col_m1, col_m2 = st.columns([1.15, 1])
-
-        with col_m1:
-            with st.container(border=True):
-                st.markdown(
-                    '<div class="mb-card-header"><span class="mb-card-title">Despesas por categoria</span>'
-                    '<span class="mb-card-badge">Visão Geral</span></div>',
-                    unsafe_allow_html=True,
-                )
-                resumo_cat = (
-                    df_desp.groupby("categoria", as_index=False)["valor"]
-                    .sum()
-                    .sort_values("valor", ascending=False)
-                    .reset_index(drop=True)
-                )
-                resumo_cat["pct"] = (resumo_cat["valor"] / despesas * 100).round(1)
-
-                c_donut, c_leg = st.columns([1, 1.05])
-                with c_donut:
-                    fig_cat = px.pie(
-                        resumo_cat,
-                        values="valor",
-                        names="categoria",
-                        hole=0.62,
-                        color_discrete_sequence=MOBILLS_PALETTE,
-                    )
-                    borda_donut = "#171426" if modo_escuro else "#FFFFFF"
-                    cor_sub_donut = "#A5B4FC" if modo_escuro else "#64748B"
-                    fig_cat.update_traces(
-                        textinfo="none",
-                        marker=dict(line=dict(color=borda_donut, width=2)),
-                    )
-                    total_centro = "•••••" if ocultar_valores else formatar_brl(despesas)
-                    fig_cat.update_layout(
-                        showlegend=False,
-                        annotations=[
-                            dict(
-                                text=f"<span style='font-size:11px;color:{cor_sub_donut}'>Total</span><br><b>{total_centro}</b>",
-                                x=0.5,
-                                y=0.5,
-                                font_size=12,
-                                showarrow=False,
-                            )
-                        ],
-                    )
-                    aplicar_tema_plotly(fig_cat, dark_mode=modo_escuro, altura=250)
-                    st.plotly_chart(fig_cat, use_container_width=True, config=PLOTLY_CONFIG, key="chart_dist_categoria")
-
-                with c_leg:
-                    leg_items = []
-                    for idx_c, rc in resumo_cat.head(7).iterrows():
-                        cor_dot = MOBILLS_PALETTE[idx_c % len(MOBILLS_PALETTE)]
-                        ic_cat = CATEGORIA_STYLE.get(str(rc["categoria"]), ("📌", cor_dot, "#F3E8FF"))[0]
-                        leg_items.append(
-                            f"""
-                            <div class="mb-cat-legend-row">
-                                <div class="mb-cat-dot-wrap">
-                                    <span class="mb-cat-dot" style="background:{cor_dot};"></span>
-                                    <span class="mb-cat-name">{ic_cat} {html.escape(str(rc['categoria']))}</span>
-                                </div>
-                                <div class="mb-cat-vals">
-                                    <b>{formatar_brl(rc['valor'], ocultar_valores)}</b>
-                                    <span class="mb-cat-pct">{rc['pct']:.0f}%</span>
-                                </div>
-                            </div>
-                            """
-                        )
-                    st.markdown("".join(leg_items), unsafe_allow_html=True)
-
-        with col_m2:
-            with st.container(border=True):
-                st.markdown(
-                    '<div class="mb-card-header"><span class="mb-card-title">Planejamento mensal</span>'
-                    '<span class="mb-card-badge">Metas</span></div>',
-                    unsafe_allow_html=True,
-                )
                 real_cat = df_desp.groupby("categoria", as_index=False)["valor"].sum().rename(columns={"valor": "Realizado"})
                 orc_cat = df_orc.groupby("categoria", as_index=False)["limite_mensal"].sum().rename(columns={"limite_mensal": "Orçado"})
                 comp_df = pd.merge(orc_cat, real_cat, on="categoria", how="outer").fillna(0.0)
@@ -1151,130 +1354,14 @@ with aba_painel:
                     with st.expander(f"Ver todas as {len(comp_df)} categorias"):
                         renderizar_planejamento_mobills(comp_df.iloc[5:], ocultar_valores)
 
-        col_c1, col_c2 = st.columns(2)
-        with col_c1:
-            with st.container(border=True):
-                st.markdown(
-                    '<div class="mb-card-header"><span class="mb-card-title">Gastos por Membro da Família</span>'
-                    '<span class="mb-card-badge">Titulares</span></div>',
-                    unsafe_allow_html=True,
-                )
-                resumo_tit = (
-                    df_desp.groupby("titular", as_index=False)["valor"]
-                    .sum()
-                    .sort_values("valor", ascending=False)
-                )
-                resumo_tit["pct"] = (resumo_tit["valor"] / despesas * 100).round(1)
-                resumo_tit["texto"] = resumo_tit.apply(
-                    lambda r: f"{r['pct']:.0f}%" if ocultar_valores else f"{formatar_brl(r['valor'])} ({r['pct']:.0f}%)",
-                    axis=1,
-                )
-                fig_tit = px.bar(
-                    resumo_tit,
-                    x="titular",
-                    y="valor",
-                    text="texto",
-                    color="titular",
-                    color_discrete_sequence=MOBILLS_PALETTE,
-                )
-                fig_tit.update_traces(textposition="outside", marker_line_width=0)
-                fig_tit.update_layout(
-                    showlegend=False,
-                    xaxis_title="",
-                    yaxis_title="",
-                    yaxis=dict(showticklabels=False, showgrid=False, range=[0, resumo_tit["valor"].max() * 1.28]),
-                    xaxis=dict(showgrid=False),
-                )
-                aplicar_tema_plotly(fig_tit, dark_mode=modo_escuro, altura=255)
-                st.plotly_chart(fig_tit, use_container_width=True, config=PLOTLY_CONFIG, key="chart_gastos_titular")
-
-        with col_c2:
-            with st.container(border=True):
-                st.markdown(
-                    '<div class="mb-card-header"><span class="mb-card-title">Top Subcategorias</span>'
-                    '<span class="mb-card-badge">Detalhe</span></div>',
-                    unsafe_allow_html=True,
-                )
-                resumo_sub = (
-                    df_desp.groupby(["categoria", "subcategoria"], as_index=False)["valor"]
-                    .sum()
-                    .sort_values("valor", ascending=True)
-                )
-                resumo_sub["rotulo"] = resumo_sub["categoria"] + " › " + resumo_sub["subcategoria"]
-                resumo_sub["texto"] = resumo_sub["valor"].apply(lambda v: formatar_brl(v, ocultar_valores))
-                fig_sub = px.bar(
-                    resumo_sub.tail(8),
-                    x="valor",
-                    y="rotulo",
-                    orientation="h",
-                    text="texto",
-                    color="categoria",
-                    color_discrete_sequence=MOBILLS_PALETTE,
-                )
-                fig_sub.update_traces(textposition="outside", marker_line_width=0)
-                fig_sub.update_layout(
-                    showlegend=False,
-                    xaxis_title="",
-                    yaxis_title="",
-                    xaxis=dict(showticklabels=False, showgrid=False, range=[0, resumo_sub["valor"].max() * 1.35]),
-                    yaxis=dict(showgrid=False),
-                )
-                aplicar_tema_plotly(fig_sub, dark_mode=modo_escuro, altura=255)
-                st.plotly_chart(fig_sub, use_container_width=True, config=PLOTLY_CONFIG, key="chart_detalhe_subcat")
-
-        with st.container(border=True):
-            st.markdown(
-                '<div class="mb-card-header"><span class="mb-card-title">Balanço Mensal (Receitas × Despesas)</span>'
-                '<span class="mb-card-badge">Histórico</span></div>',
-                unsafe_allow_html=True,
-            )
-            df_evo = df_lanc.copy()
-            if titular_sel != "Todos os membros":
-                df_evo = df_evo[df_evo["titular"] == titular_sel]
-            if conta_sel != "Todas as contas":
-                df_evo = df_evo[df_evo["conta"] == conta_sel]
-            evo_grp = df_evo.groupby(["mes_ref", "tipo"], as_index=False)["valor"].sum()
-            fig_evo = px.bar(
-                evo_grp,
-                x="mes_ref",
-                y="valor",
-                color="tipo",
-                barmode="group",
-                color_discrete_map={"Receita": "#00B86B", "Despesa": "#FF3B5C"},
-            )
-            fig_evo.update_traces(marker_line_width=0)
-            fig_evo.update_layout(
-                xaxis_title="",
-                yaxis_title="",
-                legend_title="",
-                yaxis=dict(showticklabels=not ocultar_valores),
-                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-            )
-            aplicar_tema_plotly(fig_evo, dark_mode=modo_escuro, altura=265)
-            st.plotly_chart(fig_evo, use_container_width=True, config=PLOTLY_CONFIG, key="chart_evolucao_mensal")
-
-        with st.expander("🧩 Ver Matriz Cruzada (Membro da Família × Conta / Cartão)"):
-            matriz_tc = pd.pivot_table(
-                df_desp,
-                values="valor",
-                index="titular",
-                columns="conta",
-                aggfunc="sum",
-                fill_value=0.0,
-            )
-            matriz_tc["Total Membro"] = matriz_tc.sum(axis=1)
-            matriz_tc = matriz_tc.sort_values("Total Membro", ascending=False)
-            st.dataframe(matriz_tc.map(lambda v: formatar_brl(v, ocultar_valores)), use_container_width=True)
-
 # ==============================================================================
 # ABA 2: NOVO LANÇAMENTO RÁPIDO OU IMPORTAR ARQUIVO
 # ==============================================================================
 with aba_lancar:
-    modo_entrada = st.radio(
-        "Modo de lançamento",
-        ["✍️ Novo Lançamento Rápido (Despesa / Receita)", "📤 Importar Extrato OFX ou Fatura PDF"],
-        horizontal=True,
-        label_visibility="collapsed",
+    modo_entrada = seletor_pilulas(
+        "Modo",
+        ["✍️ Lançamento Rápido", "📤 Importar OFX / PDF"],
+        "✍️ Lançamento Rápido",
         key="imp_modo_entrada",
     )
 
@@ -1322,7 +1409,7 @@ with aba_lancar:
                 )
                 man_conta = st.text_input(
                     "Conta / Cartão",
-                    value=contas_sugeridas[0] if contas_sugeridas else "Nubank",
+                    value=contas_sugeridas[0] if contas_sugeridas else "Itaú Personalité",
                     key="man_conta",
                 )
 
@@ -1363,6 +1450,7 @@ with aba_lancar:
                     }])
                     salvar_lancamentos(df_manual)
                     st.session_state["ultimo_mes_importado"] = mes_str
+                    st.session_state["mes_sel_painel"] = mes_str
                     st.success("Lançamento salvo com sucesso!")
                     st.rerun()
 
@@ -1376,7 +1464,12 @@ with aba_lancar:
 
             col_i1, col_i2, col_i3 = st.columns([1.6, 1.4, 0.9])
             with col_i1:
-                nome_conta = st.text_input("Nome da Conta ou Cartão", placeholder="Ex: Nubank, Itaú CC, BB", key="imp_nome_conta")
+                nome_conta = st.text_input(
+                    "Nome da Conta ou Cartão",
+                    value="Itaú Personalité",
+                    placeholder="Ex: Itaú Personalité, Itaú CC",
+                    key="imp_nome_conta",
+                )
             with col_i2:
                 titular_arquivo = st.selectbox("Titular Padrão do Arquivo", lista_titulares, index=0, key="imp_titular_padrao")
             with col_i3:
@@ -1389,30 +1482,29 @@ with aba_lancar:
                     file_bytes = arquivo.getvalue()
                     ext = arquivo.name.split(".")[-1].lower()
 
-                    with st.spinner("Lendo lançamentos e arquivando no Google Drive..."):
-                        if ext == "ofx":
-                            df_lido = parse_ofx(file_bytes, nome_conta.strip(), arquivo.name, titular_arquivo)
-                            mime = "application/x-ofx"
-                        else:
-                            df_lido = parse_pdf_fatura(
-                                file_bytes, nome_conta.strip(), arquivo.name, int(ano_fatura), titular_arquivo
-                            )
-                            mime = "application/pdf"
+                    if ext == "ofx":
+                        df_lido = parse_ofx(file_bytes, nome_conta.strip(), arquivo.name, titular_arquivo)
+                        mime = "application/x-ofx"
+                    else:
+                        df_lido = parse_pdf_fatura(
+                            file_bytes, nome_conta.strip(), arquivo.name, int(ano_fatura), titular_arquivo
+                        )
+                        mime = "application/pdf"
 
-                        if df_lido.empty:
-                            st.warning("Não foi possível identificar lançamentos neste arquivo. Verifique o formato do PDF.")
-                        else:
-                            mes_principal = df_lido["mes_ref"].mode()[0]
-                            link_drive, aviso_drive = upload_arquivo_drive(file_bytes, arquivo.name, mime, mes_principal)
+                    if df_lido.empty:
+                        st.warning("Não foi possível identificar lançamentos neste arquivo. Verifique o formato do PDF.")
+                    else:
+                        mes_principal = df_lido["mes_ref"].mode()[0]
+                        link_drive, aviso_drive = upload_arquivo_drive(file_bytes, arquivo.name, mime, mes_principal)
 
-                            ids_existentes = set(df_lanc["id_transacao"].astype(str).tolist())
-                            df_novos = df_lido[~df_lido["id_transacao"].isin(ids_existentes)].copy()
-                            df_novos = aplicar_regras_classificacao(df_novos, df_regras)
+                        ids_existentes = set(df_lanc["id_transacao"].astype(str).tolist())
+                        df_novos = df_lido[~df_lido["id_transacao"].isin(ids_existentes)].copy()
+                        df_novos = aplicar_regras_classificacao(df_novos, df_regras)
 
-                            st.session_state["df_pendente"] = df_novos
-                            st.session_state["link_drive"] = link_drive
-                            st.session_state["aviso_drive"] = aviso_drive
-                            st.session_state["qtd_duplicados"] = len(df_lido) - len(df_novos)
+                        st.session_state["df_pendente"] = df_novos
+                        st.session_state["link_drive"] = link_drive
+                        st.session_state["aviso_drive"] = aviso_drive
+                        st.session_state["qtd_duplicados"] = len(df_lido) - len(df_novos)
 
         if "df_pendente" in st.session_state:
             df_pend = st.session_state["df_pendente"]
@@ -1490,7 +1582,9 @@ with aba_lancar:
                     df_pend["subcategoria"] = subs_escolhidas
                     salvar_lancamentos(df_pend)
                     salvar_novas_regras(novas_regras)
-                    st.session_state["ultimo_mes_importado"] = df_pend["mes_ref"].mode()[0]
+                    mes_imp = df_pend["mes_ref"].mode()[0]
+                    st.session_state["ultimo_mes_importado"] = mes_imp
+                    st.session_state["mes_sel_painel"] = mes_imp
                     del st.session_state["df_pendente"]
                     st.success("Lançamentos gravados na planilha da família com sucesso!")
                     st.rerun()
@@ -1540,38 +1634,46 @@ with aba_extrato:
 
         st.markdown(
             f"""
-            <div class="mb-kpi-strip">
-                <div class="mb-kpi-mini">
-                    <div class="mb-kpi-mini-lbl">↑ Receitas filtradas</div>
-                    <div class="mb-kpi-mini-val" style="color:#00B86B;">{formatar_brl(rec_f, ocultar_valores)}</div>
+            <div class="mb-summary-strip">
+                <div class="mb-sum-card">
+                    <div class="mb-sum-dot" style="background:#00B86B;">↑</div>
+                    <div>
+                        <div class="mb-sum-lbl">Receitas filtradas</div>
+                        <div class="mb-sum-val" style="color:#00B86B;">{formatar_brl(rec_f, ocultar_valores)}</div>
+                    </div>
                 </div>
-                <div class="mb-kpi-mini">
-                    <div class="mb-kpi-mini-lbl">↓ Despesas filtradas</div>
-                    <div class="mb-kpi-mini-val" style="color:#FF3B5C;">{formatar_brl(desp_f, ocultar_valores)}</div>
+                <div class="mb-sum-card">
+                    <div class="mb-sum-dot" style="background:#FF3B5C;">↓</div>
+                    <div>
+                        <div class="mb-sum-lbl">Despesas filtradas</div>
+                        <div class="mb-sum-val" style="color:#FF3B5C;">{formatar_brl(desp_f, ocultar_valores)}</div>
+                    </div>
                 </div>
-                <div class="mb-kpi-mini">
-                    <div class="mb-kpi-mini-lbl">⚖️ Balanço filtrado</div>
-                    <div class="mb-kpi-mini-val">{formatar_brl(saldo_f, ocultar_valores)}</div>
+                <div class="mb-sum-card">
+                    <div class="mb-sum-dot" style="background:#6D28D9;">⚖️</div>
+                    <div>
+                        <div class="mb-sum-lbl">Balanço filtrado</div>
+                        <div class="mb-sum-val">{formatar_brl(saldo_f, ocultar_valores)}</div>
+                    </div>
                 </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-        modo_extrato = st.radio(
+        modo_extrato = seletor_pilulas(
             "Visualização",
-            ["📱 Timeline Agrupada por Data (Mobills)", "🖥️ Edição Rápida em Tabela (PC)"],
-            horizontal=True,
-            label_visibility="collapsed",
+            ["📱 Timeline por Data", "🖥️ Edição em Tabela (PC)"],
+            "📱 Timeline por Data",
             key="ext_modo_visualizacao",
         )
 
         if modo_extrato.startswith("📱"):
-            st.caption(f"Mostrando {min(len(df_view), 70)} de {len(df_view)} transações.")
+            st.caption(f"Mostrando {min(len(df_view), 80)} de {len(df_view)} transações.")
             blocos_tx = []
             data_anterior = None
 
-            for _, r in df_view.head(70).iterrows():
+            for _, r in df_view.head(80).iterrows():
                 data_atual = str(r["data"])[:10]
                 if data_atual != data_anterior:
                     blocos_tx.append(f'<div class="mb-date-header">{html.escape(formatar_data_grupo_mobills(data_atual))}</div>')
@@ -1609,14 +1711,14 @@ with aba_extrato:
             st.markdown("".join(blocos_tx), unsafe_allow_html=True)
 
         else:
-            st.caption("Clique nas células de **Titular**, **Categoria** ou **Subcategoria** para editar e salvar:")
+            st.caption("Clique nas células de **Titular**, **Categoria**, **Subcategoria** ou **Conta** para editar e salvar:")
             todas_subs = sorted(list({s for subs in mapa_cats.values() for s in subs}))
 
             df_editado = st.data_editor(
                 df_view[["id_transacao", "data", "descricao", "titular", "categoria", "subcategoria", "conta", "tipo", "valor"]],
                 use_container_width=True,
                 hide_index=True,
-                disabled=["id_transacao", "data", "descricao", "conta", "tipo", "valor"],
+                disabled=["id_transacao", "data", "descricao", "tipo", "valor"],
                 column_config={
                     "id_transacao": None,
                     "data": "Data",
@@ -1624,7 +1726,7 @@ with aba_extrato:
                     "titular": st.column_config.SelectboxColumn("Titular", options=lista_titulares, required=True),
                     "categoria": st.column_config.SelectboxColumn("Categoria", options=lista_categorias, required=True),
                     "subcategoria": st.column_config.SelectboxColumn("Subcategoria", options=todas_subs, required=True),
-                    "conta": "Conta",
+                    "conta": st.column_config.TextColumn("Conta / Cartão", required=True),
                     "tipo": "Tipo",
                     "valor": st.column_config.NumberColumn("Valor (R$)", format="R$ %.2f"),
                 },
@@ -1632,7 +1734,7 @@ with aba_extrato:
             )
 
             if st.button("Salvar Alterações na Planilha", type="primary", key="ext_salvar_alteracoes_btn"):
-                mapa_edicao = df_editado.set_index("id_transacao")[["titular", "categoria", "subcategoria"]].to_dict("index")
+                mapa_edicao = df_editado.set_index("id_transacao")[["titular", "categoria", "subcategoria", "conta"]].to_dict("index")
                 df_atualizado = df_lanc.copy()
                 for idx, r in df_atualizado.iterrows():
                     tid = r["id_transacao"]
@@ -1640,12 +1742,13 @@ with aba_extrato:
                         df_atualizado.at[idx, "titular"] = mapa_edicao[tid]["titular"]
                         df_atualizado.at[idx, "categoria"] = mapa_edicao[tid]["categoria"]
                         df_atualizado.at[idx, "subcategoria"] = mapa_edicao[tid]["subcategoria"]
+                        df_atualizado.at[idx, "conta"] = mapa_edicao[tid]["conta"]
                 reescrever_lancamentos(df_atualizado)
                 st.success("Alterações salvas na planilha!")
                 st.rerun()
 
 # ==============================================================================
-# ABA 4: MAIS & METAS (CARTÕES, MEMBROS, CATEGORIAS, ORÇAMENTO & REGRAS)
+# ABA 4: MAIS & CARTÕES (CARTÕES, MEMBROS, ORÇAMENTO, CATEGORIAS & REGRAS)
 # ==============================================================================
 with aba_config:
     with st.container(border=True):
@@ -1654,7 +1757,30 @@ with aba_config:
             '<span class="mb-card-badge">Faturas</span></div>',
             unsafe_allow_html=True,
         )
-        st.caption("Cadastre o nome do cartão exatamente como você importa nos lançamentos (ex: Nubank, Itaú Visa) para calcular o limite disponível.")
+
+        # Atalho de 1 clique para garantir o cadastro do Itaú Personalité (Limite R$ 123.116,00 • Fecha dia 04)
+        tem_itau = (
+            not df_cartoes.empty
+            and df_cartoes["cartao"].astype(str).str.lower().str.contains("personalit").any()
+        )
+        if not tem_itau:
+            if st.button(
+                "⚡ Cadastrar Itaú Personalité (Limite R$ 123.116,00 • Fecha dia 04)",
+                key="btn_quick_itau_personalite",
+            ):
+                novo_itau = pd.DataFrame([{
+                    "cartao": "Itaú Personalité",
+                    "titular": "Família / Casa",
+                    "limite_total": 123116.00,
+                    "dia_fechamento": 4,
+                    "dia_vencimento": 11,
+                }])
+                df_comb = pd.concat([df_cartoes, novo_itau], ignore_index=True)
+                salvar_cartoes_tabela(df_comb)
+                st.success("Itaú Personalité cadastrado com sucesso!")
+                st.rerun()
+
+        st.caption("O nome do cartão deve ser igual ao nome da conta nos lançamentos para somar a fatura automaticamente.")
         cartoes_editado = st.data_editor(
             df_cartoes[["cartao", "titular", "limite_total", "dia_fechamento", "dia_vencimento"]],
             num_rows="dynamic",
@@ -1664,8 +1790,8 @@ with aba_config:
                 "cartao": st.column_config.TextColumn("Nome do Cartão", required=True),
                 "titular": st.column_config.SelectboxColumn("Titular", options=lista_titulares, default="Família / Casa", required=True),
                 "limite_total": st.column_config.NumberColumn("Limite Total (R$)", min_value=0.0, format="R$ %.2f", required=True),
-                "dia_fechamento": st.column_config.NumberColumn("Dia Fechamento", min_value=1, max_value=31, step=1, default=5),
-                "dia_vencimento": st.column_config.NumberColumn("Dia Vencimento", min_value=1, max_value=31, step=1, default=12),
+                "dia_fechamento": st.column_config.NumberColumn("Dia Fechamento", min_value=1, max_value=31, step=1, default=4),
+                "dia_vencimento": st.column_config.NumberColumn("Dia Vencimento", min_value=1, max_value=31, step=1, default=11),
             },
             key="editor_cartoes_credito",
         )

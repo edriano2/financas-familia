@@ -88,7 +88,7 @@ ORCAMENTO_INICIAL = [
 ]
 
 CARTOES_INICIAIS = [
-    ["Nubank", "Família / Casa", 5000.00, 3, 10],
+    ["Itaú Personalité", "Família / Casa", 123116.00, 4, 11],
 ]
 
 
@@ -200,9 +200,9 @@ def _migrar_aba_se_necessario(ws, nome_aba: str):
             elif col == "titular":
                 df_antigo[col] = "Família / Casa"
             elif col == "dia_fechamento":
-                df_antigo[col] = 5
+                df_antigo[col] = 4
             elif col == "dia_vencimento":
-                df_antigo[col] = 12
+                df_antigo[col] = 11
             elif col == "limite_total":
                 df_antigo[col] = 0.0
             else:
@@ -238,8 +238,8 @@ def inicializar_planilha():
             _migrar_aba_se_necessario(ws, nome_aba)
 
 
-@st.cache_data(ttl=20)
-def carregar_dados() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+@st.cache_data(ttl=30)
+def carregar_dados() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, str]:
     inicializar_planilha()
     gc, _ = get_google_clients()
     sheet = gc.open_by_key(st.secrets["app_config"]["spreadsheet_id"])
@@ -295,10 +295,11 @@ def carregar_dados() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataF
         df_cartoes["cartao"] = df_cartoes["cartao"].astype(str).str.strip()
         df_cartoes["titular"] = df_cartoes["titular"].astype(str).str.strip().replace("", "Família / Casa")
         df_cartoes["limite_total"] = _limpar_numero(df_cartoes["limite_total"])
-        df_cartoes["dia_fechamento"] = pd.to_numeric(df_cartoes["dia_fechamento"], errors="coerce").fillna(5).astype(int)
-        df_cartoes["dia_vencimento"] = pd.to_numeric(df_cartoes["dia_vencimento"], errors="coerce").fillna(12).astype(int)
+        df_cartoes["dia_fechamento"] = pd.to_numeric(df_cartoes["dia_fechamento"], errors="coerce").fillna(4).astype(int)
+        df_cartoes["dia_vencimento"] = pd.to_numeric(df_cartoes["dia_vencimento"], errors="coerce").fillna(11).astype(int)
 
-    return df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes
+    hora_sync = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+    return df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes, hora_sync
 
 
 def salvar_lancamentos(novos_df: pd.DataFrame):
@@ -435,8 +436,8 @@ def salvar_cartoes_tabela(df_cartoes_novo: pd.DataFrame):
             continue
         tit = str(r.get("titular", "Família / Casa") or "Família / Casa").strip()
         lim = round(float(r["limite_total"] or 0.0), 2)
-        fech = int(min(max(int(r.get("dia_fechamento", 5) or 5), 1), 31))
-        venc = int(min(max(int(r.get("dia_vencimento", 12) or 12), 1), 31))
+        fech = int(min(max(int(r.get("dia_fechamento", 4) or 4), 1), 31))
+        venc = int(min(max(int(r.get("dia_vencimento", 11) or 11), 1), 31))
         linhas.append([nome_c, tit, lim, fech, venc])
     ws.clear()
     ws.update(values=linhas, range_name="A1", value_input_option="RAW")
