@@ -673,6 +673,118 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             color: var(--mobills-text-sec);
         }}
 
+        /* TELA INICIAL DE BOAS-VINDAS (UX SENIOR OVERVIEW) */
+        .mb-welcome-hero {{
+            background: linear-gradient(135deg, #3B0764 0%, #6D28D9 58%, #8B5CF6 100%);
+            border-radius: 20px;
+            padding: 18px 20px;
+            color: #FFFFFF !important;
+            box-shadow: var(--shadow-hero);
+            margin-bottom: 12px;
+        }}
+        .mb-welcome-hero * {{
+            color: #FFFFFF !important;
+        }}
+        .mb-welcome-greet {{
+            font-size: 1.24rem;
+            font-weight: 800;
+            line-height: 1.25;
+            margin-bottom: 4px;
+        }}
+        .mb-welcome-sub {{
+            font-size: 0.84rem;
+            opacity: 0.92;
+            line-height: 1.4;
+        }}
+        .mb-welcome-pill {{
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.16);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            border-radius: 999px;
+            padding: 4px 11px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            margin-top: 10px;
+            margin-right: 6px;
+        }}
+        .mb-health-banner {{
+            border-radius: 15px;
+            padding: 12px 15px;
+            margin-bottom: 12px;
+            border: 1px solid var(--mobills-border);
+            background: var(--mobills-card);
+            box-shadow: var(--shadow-card);
+            display: flex;
+            align-items: flex-start;
+            gap: 11px;
+        }}
+        .mb-health-icon {{
+            width: 36px;
+            height: 36px;
+            border-radius: 11px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.15rem;
+            flex-shrink: 0;
+        }}
+        .mb-health-title {{
+            font-size: 0.88rem;
+            font-weight: 800;
+            color: var(--mobills-text);
+            margin-bottom: 2px;
+        }}
+        .mb-health-desc {{
+            font-size: 0.79rem;
+            color: var(--mobills-text-sec);
+            line-height: 1.38;
+        }}
+        .mb-kpi-grid-4 {{
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 9px;
+            margin-bottom: 12px;
+        }}
+        .mb-kpi-box {{
+            background: var(--mobills-card);
+            border: 1px solid var(--mobills-border);
+            border-radius: 16px;
+            padding: 12px 14px;
+            box-shadow: var(--shadow-card);
+            min-width: 0;
+        }}
+        .mb-kpi-top {{
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 6px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: var(--mobills-text-sec);
+        }}
+        .mb-kpi-num {{
+            font-size: clamp(1.0rem, 2.1vw, 1.24rem);
+            font-weight: 800;
+            color: var(--mobills-text);
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }}
+        .mb-kpi-foot {{
+            font-size: 0.72rem;
+            color: var(--mobills-text-sec);
+            margin-top: 4px;
+        }}
+        @media (max-width: 768px) {{
+            .mb-kpi-grid-4 {{
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+            }}
+        }}
+
         /* RESUMO SALDO / RECEITAS / DESPESAS */
         .mb-summary-strip {{
             display: grid;
@@ -1172,6 +1284,7 @@ def renderizar_barra_menus(perfil_usr: str) -> str:
     p_norm = str(perfil_usr or "").strip().lower()
     if p_norm in ("administrador", "admin"):
         opcoes_menu = [
+            "🏠 Início",
             "📊 Gráficos",
             "➕ Lançar",
             "🧾 Extrato",
@@ -1184,6 +1297,7 @@ def renderizar_barra_menus(perfil_usr: str) -> str:
         ]
     elif p_norm in ("membro", "editor", "usuário", "usuario"):
         opcoes_menu = [
+            "🏠 Início",
             "📊 Gráficos",
             "➕ Lançar",
             "🧾 Extrato",
@@ -1196,6 +1310,7 @@ def renderizar_barra_menus(perfil_usr: str) -> str:
         ]
     else:
         opcoes_menu = [
+            "🏠 Início",
             "📊 Gráficos",
             "🧾 Extrato",
             "💳 Cartões",
@@ -2588,10 +2703,335 @@ menu_ativo = renderizar_barra_menus(perfil_usuario_logado)
 # 3. Termômetro de Atualização (logo abaixo dos menus)
 renderizar_termometro_atualizacao(hora_sync, pct_classificado)
 
+def obter_saudacao_horario() -> str:
+    hora = datetime.now().hour
+    if 5 <= hora < 12:
+        return "Bom dia"
+    if 12 <= hora < 18:
+        return "Boa tarde"
+    return "Boa noite"
+
+
+def renderizar_tela_boas_vindas(
+    nome_usuario: str,
+    perfil_usuario: str,
+    df_lanc: pd.DataFrame,
+    df_cartoes: pd.DataFrame,
+    df_orc: pd.DataFrame,
+    df_membros: pd.DataFrame,
+    ocultar_valores: bool,
+    layout_celular: bool,
+    mapa_inst_contas: dict[str, str],
+):
+    meses_com_dados = sorted(df_lanc["mes_ref"].dropna().unique().tolist(), reverse=True)
+    mes_atual = datetime.now().strftime("%Y-%m")
+    meses_disponiveis = meses_com_dados if meses_com_dados else [mes_atual]
+    if mes_atual not in meses_disponiveis:
+        meses_disponiveis = sorted(list(set(meses_disponiveis + [mes_atual])), reverse=True)
+
+    if "mes_sel_painel" not in st.session_state or st.session_state["mes_sel_painel"] not in meses_disponiveis:
+        ultimo_imp = st.session_state.get("ultimo_mes_importado")
+        st.session_state["mes_sel_painel"] = (
+            ultimo_imp if ultimo_imp in meses_disponiveis else (meses_com_dados[0] if meses_com_dados else mes_atual)
+        )
+
+    mes_sel = st.session_state["mes_sel_painel"]
+    idx_mes = meses_disponiveis.index(mes_sel)
+
+    saudacao = obter_saudacao_horario()
+    primeiro_nome = nome_usuario.split()[0] if nome_usuario.strip() else "Família"
+    hoje_fmt = date.today().strftime("%d/%m/%Y")
+
+    df_mes_all = df_lanc[df_lanc["mes_ref"] == mes_sel].copy()
+    if not df_mes_all.empty:
+        df_mes_all["_fluxo_tipo"] = df_mes_all.apply(classificar_natureza_fluxo, axis=1)
+        df_mes_op = df_mes_all[df_mes_all["_fluxo_tipo"] == "Operacional"].copy()
+        resgates_mes = df_mes_all[
+            (df_mes_all["tipo"] == "Receita") & (df_mes_all["_fluxo_tipo"] == "Resgate Aplicação")
+        ]["valor"].sum()
+        transf_mes = df_mes_all[
+            (df_mes_all["tipo"] == "Despesa") & (df_mes_all["_fluxo_tipo"] == "Transferência / Aplicação")
+        ]["valor"].sum()
+    else:
+        df_mes_op = df_mes_all.copy()
+        resgates_mes = 0.0
+        transf_mes = 0.0
+
+    rec_mes = df_mes_op[df_mes_op["tipo"] == "Receita"]["valor"].sum()
+    desp_mes = df_mes_op[df_mes_op["tipo"] == "Despesa"]["valor"].sum()
+    saldo_mes = rec_mes - desp_mes
+
+    df_desp_op = df_mes_op[df_mes_op["tipo"] == "Despesa"].copy()
+    qtd_pendentes = int((df_lanc["categoria"] == "A Classificar").sum()) if not df_lanc.empty else 0
+
+    limite_total_cc = float(df_cartoes["limite_total"].sum()) if not df_cartoes.empty else 0.0
+    fatura_total_cc = 0.0
+    if not df_cartoes.empty and not df_desp_op.empty:
+        nomes_cc = {str(c).strip().lower() for c in df_cartoes["cartao"].dropna().tolist()}
+        fatura_total_cc = float(
+            df_desp_op[df_desp_op["conta"].astype(str).str.strip().str.lower().isin(nomes_cc)]["valor"].sum()
+        )
+    disp_cc = max(limite_total_cc - fatura_total_cc, 0.0) if limite_total_cc > 0 else 0.0
+    pct_cc = (fatura_total_cc / limite_total_cc * 100) if limite_total_cc > 0 else 0.0
+
+    meta_total = float(df_orc["limite_mensal"].sum()) if not df_orc.empty else 0.0
+    pct_meta = (desp_mes / meta_total * 100) if meta_total > 0 else 0.0
+
+    # 1. Hero de Boas-Vindas Humanizado
+    st.markdown(
+        f"""
+        <div class="mb-welcome-hero">
+            <div class="mb-welcome-greet">{saudacao}, {html.escape(primeiro_nome)}! 👋</div>
+            <div class="mb-welcome-sub">
+                Aqui está o panorama claro e atualizado das finanças da família em <strong>{html.escape(formatar_mes_extenso(mes_sel))}</strong>.
+            </div>
+            <div>
+                <span class="mb-welcome-pill">📅 Hoje: {hoje_fmt}</span>
+                <span class="mb-welcome-pill">👨‍👩‍👧 {len(df_membros)} membro(s)</span>
+                <span class="mb-welcome-pill">💳 {len(df_cartoes)} cartão(ões)</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # Navegação de Mês e Atalhos Rápidos
+    c_m1, c_m2, c_m3 = st.columns([0.8, 3, 0.8])
+    with c_m1:
+        st.markdown('<span class="mb-month-nav"></span>', unsafe_allow_html=True)
+        if st.button("◀", key="home_mes_prev", disabled=(idx_mes >= len(meses_disponiveis) - 1)):
+            st.session_state["mes_sel_painel"] = meses_disponiveis[idx_mes + 1]
+            st.rerun()
+    with c_m2:
+        st.markdown(
+            f'<div class="mb-month-label">📆 Mês em análise: {html.escape(formatar_mes_extenso(mes_sel))}</div>',
+            unsafe_allow_html=True,
+        )
+    with c_m3:
+        if st.button("▶", key="home_mes_next", disabled=(idx_mes <= 0)):
+            st.session_state["mes_sel_painel"] = meses_disponiveis[idx_mes - 1]
+            st.rerun()
+
+    # Botões de ação rápida (UX: 1 toque para as tarefas mais comuns)
+    if perfil_usuario != "Visualizador":
+        qa1, qa2, qa3 = st.columns(3)
+        with qa1:
+            if st.button("➕ Novo Lançamento / Importar", type="primary", use_container_width=True, key="home_qa_lancar"):
+                st.session_state["menu_principal_ativo"] = "➕ Lançar"
+                st.rerun()
+        with qa2:
+            if st.button("🧾 Ver Extrato Completo", use_container_width=True, key="home_qa_extrato"):
+                st.session_state["menu_principal_ativo"] = "🧾 Extrato"
+                st.rerun()
+        with qa3:
+            if st.button("📊 Abrir Gráficos Detalhados", use_container_width=True, key="home_qa_graficos"):
+                st.session_state["menu_principal_ativo"] = "📊 Gráficos"
+                st.rerun()
+    else:
+        qa1, qa2 = st.columns(2)
+        with qa1:
+            if st.button("🧾 Ver Extrato Completo", type="primary", use_container_width=True, key="home_qa_extrato_v"):
+                st.session_state["menu_principal_ativo"] = "🧾 Extrato"
+                st.rerun()
+        with qa2:
+            if st.button("📊 Abrir Gráficos Detalhados", use_container_width=True, key="home_qa_graficos_v"):
+                st.session_state["menu_principal_ativo"] = "📊 Gráficos"
+                st.rerun()
+
+    # 2. Diagnóstico Inteligente em Linguagem Simples (O que está ocorrendo agora)
+    if df_mes_all.empty:
+        diag_icon, diag_bg, diag_fg = "🌱", "#EDE9FE", "#6D28D9"
+        diag_titulo = f"Ainda não há lançamentos em {formatar_mes_extenso(mes_sel)}"
+        diag_texto = "Use o botão 'Novo Lançamento / Importar' acima ou navegue pelas setas para consultar meses anteriores."
+    elif saldo_mes >= 0:
+        diag_icon, diag_bg, diag_fg = "✅", "#D1FAE5", "#009E5C"
+        diag_titulo = f"Mês no azul: sobra operacional de {formatar_brl(saldo_mes, ocultar_valores)}"
+        extra_pend = f" Há {qtd_pendentes} item(ns) aguardando classificação." if qtd_pendentes > 0 else " Todas as categorias estão organizadas."
+        diag_texto = (
+            f"As receitas operacionais ({formatar_brl(rec_mes, ocultar_valores)}) cobrem as despesas ({formatar_brl(desp_mes, ocultar_valores)})."
+            + extra_pend
+        )
+    else:
+        diag_icon, diag_bg, diag_fg = "⚠️", "#FEE2E2", "#E11D48"
+        diag_titulo = f"Atenção: despesas superam receitas em {formatar_brl(abs(saldo_mes), ocultar_valores)}"
+        extra_pend = f" Além disso, {qtd_pendentes} lançamento(s) ainda estão em 'A Classificar'." if qtd_pendentes > 0 else ""
+        diag_texto = (
+            f"Em {formatar_mes_extenso(mes_sel)}, saíram {formatar_brl(desp_mes, ocultar_valores)} contra {formatar_brl(rec_mes, ocultar_valores)} de entradas operacionais."
+            + extra_pend
+        )
+
+    st.markdown(
+        f"""
+        <div class="mb-health-banner">
+            <div class="mb-health-icon" style="background:{diag_bg}; color:{diag_fg};">{diag_icon}</div>
+            <div style="min-width:0;">
+                <div class="mb-health-title">{html.escape(diag_titulo)}</div>
+                <div class="mb-health-desc">{html.escape(diag_texto)}</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # 3. Quatro Indicadores Essenciais (Leitura em 5 segundos)
+    cor_balanco = "#00B86B" if saldo_mes >= 0 else "#FF3B5C"
+    sub_cc = (
+        f"Disp.: {formatar_brl(disp_cc, ocultar_valores)} ({100 - pct_cc:.0f}% livre)"
+        if limite_total_cc > 0
+        else "Cadastre limites em Cartões"
+    )
+    sub_meta = (
+        f"{pct_meta:.0f}% da meta de {formatar_brl(meta_total, ocultar_valores)}"
+        if meta_total > 0
+        else "Defina metas na aba Metas"
+    )
+
+    st.markdown(
+        f"""
+        <div class="mb-kpi-grid-4">
+            <div class="mb-kpi-box">
+                <div class="mb-kpi-top"><span>⚖️ Resultado do Mês</span></div>
+                <div class="mb-kpi-num" style="color:{cor_balanco};">{formatar_brl(saldo_mes, ocultar_valores)}</div>
+                <div class="mb-kpi-foot">↑ {formatar_brl(rec_mes, ocultar_valores)} • ↓ {formatar_brl(desp_mes, ocultar_valores)}</div>
+            </div>
+            <div class="mb-kpi-box">
+                <div class="mb-kpi-top"><span>💳 Faturas no Mês</span></div>
+                <div class="mb-kpi-num">{formatar_brl(fatura_total_cc, ocultar_valores)}</div>
+                <div class="mb-kpi-foot">{html.escape(sub_cc)}</div>
+            </div>
+            <div class="mb-kpi-box">
+                <div class="mb-kpi-top"><span>🎯 Ritmo do Orçamento</span></div>
+                <div class="mb-kpi-num">{formatar_brl(desp_mes, ocultar_valores)}</div>
+                <div class="mb-kpi-foot">{html.escape(sub_meta)}</div>
+            </div>
+            <div class="mb-kpi-box">
+                <div class="mb-kpi-top"><span>🏷️ Pendências</span></div>
+                <div class="mb-kpi-num">{qtd_pendentes} item(ns)</div>
+                <div class="mb-kpi-foot">{"Tudo classificado!" if qtd_pendentes == 0 else "Em 'A Classificar'"}</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    if resgates_mes > 0 or transf_mes > 0:
+        st.caption(
+            f"🏦 Movimentações não operacionais isoladas do resultado: "
+            f"Resgates (Cofrinho/Aplicação): {formatar_brl(resgates_mes, ocultar_valores)} • "
+            f"Transferências/Aplicações: {formatar_brl(transf_mes, ocultar_valores)}."
+        )
+
+    # 4. Colunas de Resumo: Onde o dinheiro foi + Cartões/Metas + Últimos Lançamentos
+    def _bloco_top_categorias():
+        with st.container(border=True):
+            st.markdown(
+                '<div class="mb-card-header"><span class="mb-card-title">🔥 Onde mais gastamos no mês</span>'
+                '<span class="mb-card-badge">Top Categorias</span></div>',
+                unsafe_allow_html=True,
+            )
+            if df_desp_op.empty:
+                st.caption("Nenhuma despesa operacional registrada neste mês.")
+            else:
+                top_cats = (
+                    df_desp_op.groupby("categoria", as_index=False)
+                    .agg(valor=("valor", "sum"), qtd=("id_transacao", "count"))
+                    .sort_values("valor", ascending=False)
+                    .head(5)
+                    .reset_index(drop=True)
+                )
+                renderizar_lista_rankeada_mobills(
+                    top_cats,
+                    col_nome="categoria",
+                    total_geral=desp_mes,
+                    ocultar=ocultar_valores,
+                    modo="categoria",
+                    mapa_inst_contas=mapa_inst_contas,
+                )
+
+    def _bloco_ultimas_movimentacoes():
+        with st.container(border=True):
+            st.markdown(
+                '<div class="mb-card-header"><span class="mb-card-title">🕒 Últimas Movimentações</span>'
+                '<span class="mb-card-badge">Recentes</span></div>',
+                unsafe_allow_html=True,
+            )
+            df_rec_tx = (
+                df_mes_all.sort_values(["data", "id_transacao"], ascending=[False, False]).head(5)
+                if not df_mes_all.empty
+                else df_lanc.sort_values(["data", "id_transacao"], ascending=[False, False]).head(5)
+            )
+            if df_rec_tx.empty:
+                st.caption("Nenhum lançamento registrado ainda.")
+            else:
+                blocos_u = []
+                for _, r in df_rec_tx.iterrows():
+                    cat = str(r["categoria"])
+                    icone, cor_ic, bg_ic = CATEGORIA_STYLE.get(cat, ("💳", "#6D28D9", "#F3E8FF"))
+                    desc_s = html.escape(str(r["descricao"]))
+                    tit_s = html.escape(str(r["titular"]))
+                    data_s = str(r["data"])[:10]
+                    try:
+                        data_br = datetime.strptime(data_s, "%Y-%m-%d").strftime("%d/%m")
+                    except Exception:
+                        data_br = data_s
+                    eh_rec = r["tipo"] == "Receita"
+                    sinal = "+" if eh_rec else "-"
+                    cls_v = "rec" if eh_rec else "desp"
+                    blocos_u.append(
+                        f'<div class="mb-tx-card">'
+                        f'<div class="mb-tx-left">'
+                        f'<div class="mb-tx-icon" style="background:{bg_ic}; color:{cor_ic};">{icone}</div>'
+                        f'<div class="mb-tx-body">'
+                        f'<div class="mb-tx-title">{desc_s}</div>'
+                        f'<div class="mb-tx-sub">'
+                        f'<span class="mb-tag-cat">{html.escape(cat)}</span>'
+                        f'<span class="mb-tag-user">👤 {tit_s}</span>'
+                        f'<span>• {data_br}</span>'
+                        f'</div>'
+                        f'</div>'
+                        f'</div>'
+                        f'<div class="mb-tx-val {cls_v}">{sinal} {formatar_brl(r["valor"], ocultar_valores)}</div>'
+                        f'</div>'
+                    )
+                st.markdown("".join(blocos_u), unsafe_allow_html=True)
+
+    if layout_celular:
+        _bloco_top_categorias()
+        renderizar_blocos_cartoes_e_metas(
+            df_cartoes, df_desp_op, df_orc, mes_sel, "Todos", ocultar_valores,
+        )
+        _bloco_ultimas_movimentacoes()
+    else:
+        col_h_esq, col_h_dir = st.columns([1.15, 1])
+        with col_h_esq:
+            _bloco_top_categorias()
+            _bloco_ultimas_movimentacoes()
+        with col_h_dir:
+            renderizar_blocos_cartoes_e_metas(
+                df_cartoes, df_desp_op, df_orc, mes_sel, "Todos", ocultar_valores,
+            )
+
+
 # ==============================================================================
-# TELA 1: GRÁFICOS & INÍCIO
+# TELA 0: INÍCIO & BOAS-VINDAS (RESUMO EXECUTIVO DA FAMÍLIA)
 # ==============================================================================
-if menu_ativo == "📊 Gráficos":
+if menu_ativo == "🏠 Início":
+    renderizar_tela_boas_vindas(
+        nome_usuario=nome_usuario_logado,
+        perfil_usuario=perfil_usuario_logado,
+        df_lanc=df_lanc,
+        df_cartoes=df_cartoes,
+        df_orc=df_orc,
+        df_membros=df_membros,
+        ocultar_valores=ocultar_valores,
+        layout_celular=layout_celular,
+        mapa_inst_contas=mapa_inst_contas,
+    )
+
+# ==============================================================================
+# TELA 1: GRÁFICOS DETALHADOS
+# ==============================================================================
+elif menu_ativo == "📊 Gráficos":
     meses_com_dados = sorted(df_lanc["mes_ref"].dropna().unique().tolist(), reverse=True)
     mes_atual = datetime.now().strftime("%Y-%m")
     meses_disponiveis = meses_com_dados if meses_com_dados else [mes_atual]
