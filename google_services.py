@@ -20,33 +20,88 @@ MESES_PT = {
 }
 
 ABAS_PADRAO = {
-    "Lancamentos": ["id_transacao", "data", "mes_ref", "conta", "descricao", "valor", "tipo", "grupo", "arquivo_origem"],
-    "Regras_De_Para": ["palavra_chave", "grupo"],
-    "Orcamento": ["grupo", "limite_mensal"],
+    "Lancamentos": [
+        "id_transacao", "data", "mes_ref", "conta", "titular", "descricao",
+        "valor", "tipo", "categoria", "subcategoria", "arquivo_origem"
+    ],
+    "Categorias": ["categoria", "subcategoria", "tipo"],
+    "Membros": ["titular", "perfil"],
+    "Regras_De_Para": ["palavra_chave", "categoria", "subcategoria"],
+    "Orcamento": ["categoria", "subcategoria", "limite_mensal"],
 }
 
+CATEGORIAS_INICIAIS = [
+    ["Alimentação", "Supermercado", "Despesa"],
+    ["Alimentação", "Restaurante / Delivery", "Despesa"],
+    ["Alimentação", "Padaria / Açougue", "Despesa"],
+    ["Moradia", "Energia / Água / Gás", "Despesa"],
+    ["Moradia", "Internet / Telefone", "Despesa"],
+    ["Moradia", "Aluguel / Condomínio / IPTU", "Despesa"],
+    ["Moradia", "Manutenção Casa", "Despesa"],
+    ["Transporte", "Combustível", "Despesa"],
+    ["Transporte", "App / Pedágio / Estacionamento", "Despesa"],
+    ["Transporte", "Manutenção / Seguro / IPVA", "Despesa"],
+    ["Saúde", "Farmácia", "Despesa"],
+    ["Saúde", "Consultas / Exames / Plano", "Despesa"],
+    ["Lazer", "Viagens / Passeios", "Despesa"],
+    ["Lazer", "Cinema / Eventos", "Despesa"],
+    ["Assinaturas", "Streaming / Apps", "Despesa"],
+    ["Educação", "Escola / Cursos / Livros", "Despesa"],
+    ["Outros", "Diversos", "Despesa"],
+    ["Receitas", "Salário / Pró-labore", "Receita"],
+    ["Receitas", "Rendimentos / Reembolsos", "Receita"],
+]
+
+MEMBROS_INICIAIS = [
+    ["Família / Casa", "Despesas Compartilhadas"],
+    ["Titular 1", "Responsável"],
+    ["Titular 2", "Responsável"],
+    ["Dependentes", "Filhos / Outros"],
+]
+
 REGRAS_INICIAIS = [
-    ["SUPERMERCADO", "Alimentação"],
-    ["ATACADAO", "Alimentação"],
-    ["IFOOD", "Alimentação"],
-    ["POSTO", "Transporte"],
-    ["UBER", "Transporte"],
-    ["NETFLIX", "Assinaturas"],
-    ["SPOTIFY", "Assinaturas"],
-    ["ENERGIA", "Moradia"],
-    ["AGUA", "Moradia"],
-    ["FARMACIA", "Saúde"],
+    ["SUPERMERCADO", "Alimentação", "Supermercado"],
+    ["ATACADAO", "Alimentação", "Supermercado"],
+    ["IFOOD", "Alimentação", "Restaurante / Delivery"],
+    ["POSTO", "Transporte", "Combustível"],
+    ["UBER", "Transporte", "App / Pedágio / Estacionamento"],
+    ["NETFLIX", "Assinaturas", "Streaming / Apps"],
+    ["SPOTIFY", "Assinaturas", "Streaming / Apps"],
+    ["ENERGIA", "Moradia", "Energia / Água / Gás"],
+    ["CPFL", "Moradia", "Energia / Água / Gás"],
+    ["AGUA", "Moradia", "Energia / Água / Gás"],
+    ["FARMACIA", "Saúde", "Farmácia"],
+    ["DROGARIA", "Saúde", "Farmácia"],
 ]
 
 ORCAMENTO_INICIAL = [
-    ["Alimentação", 2500.00],
-    ["Moradia", 3000.00],
-    ["Transporte", 1200.00],
-    ["Saúde", 800.00],
-    ["Lazer", 1000.00],
-    ["Assinaturas", 300.00],
-    ["Outros", 1000.00],
+    ["Alimentação", "Geral", 2500.00],
+    ["Moradia", "Geral", 3000.00],
+    ["Transporte", "Geral", 1200.00],
+    ["Saúde", "Geral", 800.00],
+    ["Lazer", "Geral", 1000.00],
+    ["Assinaturas", "Geral", 300.00],
+    ["Educação", "Geral", 800.00],
+    ["Outros", "Geral", 1000.00],
 ]
+
+
+def _limpar_numero(serie: pd.Series) -> pd.Series:
+    def conv(v):
+        if isinstance(v, (int, float)):
+            return float(v)
+        s = str(v).strip().replace("R$", "").replace(" ", "")
+        if not s:
+            return 0.0
+        if "," in s and "." in s:
+            s = s.replace(".", "").replace(",", ".")
+        elif "," in s:
+            s = s.replace(",", ".")
+        try:
+            return float(s)
+        except ValueError:
+            return 0.0
+    return serie.apply(conv)
 
 
 @st.cache_resource
@@ -87,13 +142,11 @@ def _get_or_create_folder(drive_service, folder_name: str, parent_id: str) -> st
 
 
 def upload_arquivo_drive(file_bytes: bytes, filename: str, mime_type: str, mes_ref: str) -> tuple[str, str]:
-    """Salva o extrato/fatura em PastaRaiz/AAAA/MM - Mês no Google Drive.
-    Retorna (link_drive, mensagem_aviso)."""
     try:
         _, drive_service = get_google_clients()
         root_folder_id = st.secrets["app_config"]["drive_folder_id"]
 
-        ano, mes = mes_ref.split("-")
+        ano, mes = mes_ref[:7].split("-")
         pasta_ano_id = _get_or_create_folder(drive_service, ano, root_folder_id)
         pasta_mes_id = _get_or_create_folder(drive_service, MESES_PT.get(mes, mes), pasta_ano_id)
 
@@ -109,53 +162,115 @@ def upload_arquivo_drive(file_bytes: bytes, filename: str, mime_type: str, mes_r
     except HttpError as err:
         if "storageQuotaExceeded" in str(err):
             return "", (
-                "Aviso: Contas de serviço gratuitas do Google não possuem cota própria para upload de arquivos "
-                "em pastas pessoais do Drive (apenas em Drives Compartilhados). Os lançamentos serão gravados "
-                "normalmente na planilha."
+                "Aviso: Contas de serviço gratuitas do Google não possuem cota própria para upload em pastas "
+                "pessoais do Drive (apenas em Drives Compartilhados). Os lançamentos serão gravados na planilha."
             )
         return "", f"Aviso ao enviar arquivo para o Drive: {err}"
 
 
+def _migrar_aba_se_necessario(ws, nome_aba: str):
+    valores = ws.get_all_values()
+    colunas_esperadas = ABAS_PADRAO[nome_aba]
+    if not valores:
+        ws.append_row(colunas_esperadas, value_input_option="RAW")
+        return
+
+    header = valores[0]
+    if header == colunas_esperadas:
+        return
+
+    df_antigo = pd.DataFrame(valores[1:], columns=header)
+    if "grupo" in df_antigo.columns and "categoria" not in df_antigo.columns:
+        df_antigo.rename(columns={"grupo": "categoria"}, inplace=True)
+
+    for col in colunas_esperadas:
+        if col not in df_antigo.columns:
+            if col == "subcategoria":
+                df_antigo[col] = "Geral"
+            elif col == "titular":
+                df_antigo[col] = "Família / Casa"
+            else:
+                df_antigo[col] = ""
+
+    df_antigo = df_antigo[colunas_esperadas]
+    ws.clear()
+    linhas = [colunas_esperadas] + df_antigo.astype(str).values.tolist()
+    ws.update(values=linhas, range_name="A1", value_input_option="RAW")
+
+
 def inicializar_planilha():
-    """Garante que as abas e cabeçalhos existam na Planilha Google."""
     gc, _ = get_google_clients()
     sheet = gc.open_by_key(st.secrets["app_config"]["spreadsheet_id"])
     abas_existentes = [ws.title for ws in sheet.worksheets()]
 
     for nome_aba, colunas in ABAS_PADRAO.items():
         if nome_aba not in abas_existentes:
-            ws = sheet.add_worksheet(title=nome_aba, rows=1000, cols=len(colunas))
-            ws.append_row(colunas)
-            if nome_aba == "Regras_De_Para":
-                ws.append_rows(REGRAS_INICIAIS)
+            ws = sheet.add_worksheet(title=nome_aba, rows=2000, cols=len(colunas))
+            ws.append_row(colunas, value_input_option="RAW")
+            if nome_aba == "Categorias":
+                ws.append_rows(CATEGORIAS_INICIAIS, value_input_option="RAW")
+            elif nome_aba == "Membros":
+                ws.append_rows(MEMBROS_INICIAIS, value_input_option="RAW")
+            elif nome_aba == "Regras_De_Para":
+                ws.append_rows(REGRAS_INICIAIS, value_input_option="RAW")
             elif nome_aba == "Orcamento":
-                ws.append_rows(ORCAMENTO_INICIAL)
+                ws.append_rows(ORCAMENTO_INICIAL, value_input_option="RAW")
+        else:
+            ws = sheet.worksheet(nome_aba)
+            _migrar_aba_se_necessario(ws, nome_aba)
 
 
-@st.cache_data(ttl=30)
-def carregar_dados() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+@st.cache_data(ttl=20)
+def carregar_dados() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     inicializar_planilha()
     gc, _ = get_google_clients()
     sheet = gc.open_by_key(st.secrets["app_config"]["spreadsheet_id"])
 
     df_lanc = pd.DataFrame(sheet.worksheet("Lancamentos").get_all_records())
+    df_cat = pd.DataFrame(sheet.worksheet("Categorias").get_all_records())
+    df_membros = pd.DataFrame(sheet.worksheet("Membros").get_all_records())
     df_regras = pd.DataFrame(sheet.worksheet("Regras_De_Para").get_all_records())
     df_orc = pd.DataFrame(sheet.worksheet("Orcamento").get_all_records())
 
     if df_lanc.empty:
         df_lanc = pd.DataFrame(columns=ABAS_PADRAO["Lancamentos"])
     else:
-        df_lanc["valor"] = pd.to_numeric(df_lanc["valor"], errors="coerce").fillna(0.0)
+        for col in ABAS_PADRAO["Lancamentos"]:
+            if col not in df_lanc.columns:
+                if col == "subcategoria":
+                    df_lanc[col] = "Geral"
+                elif col == "titular":
+                    df_lanc[col] = "Família / Casa"
+                else:
+                    df_lanc[col] = ""
+        df_lanc["valor"] = _limpar_numero(df_lanc["valor"])
+        df_lanc["mes_ref"] = df_lanc["mes_ref"].astype(str).str.strip().str.slice(0, 7)
+        df_lanc["data"] = df_lanc["data"].astype(str).str.strip().str.slice(0, 10)
+        df_lanc["titular"] = df_lanc["titular"].astype(str).str.strip().replace("", "Família / Casa")
+        df_lanc["categoria"] = df_lanc["categoria"].astype(str).str.strip().replace("", "A Classificar")
+        df_lanc["subcategoria"] = df_lanc["subcategoria"].astype(str).str.strip().replace("", "Geral")
+
+    if df_cat.empty:
+        df_cat = pd.DataFrame(CATEGORIAS_INICIAIS, columns=ABAS_PADRAO["Categorias"])
+
+    if df_membros.empty:
+        df_membros = pd.DataFrame(MEMBROS_INICIAIS, columns=ABAS_PADRAO["Membros"])
+    else:
+        df_membros["titular"] = df_membros["titular"].astype(str).str.strip()
 
     if df_regras.empty:
         df_regras = pd.DataFrame(columns=ABAS_PADRAO["Regras_De_Para"])
+    elif "subcategoria" not in df_regras.columns:
+        df_regras["subcategoria"] = "Geral"
 
     if df_orc.empty:
         df_orc = pd.DataFrame(columns=ABAS_PADRAO["Orcamento"])
     else:
-        df_orc["limite_mensal"] = pd.to_numeric(df_orc["limite_mensal"], errors="coerce").fillna(0.0)
+        if "subcategoria" not in df_orc.columns:
+            df_orc["subcategoria"] = "Geral"
+        df_orc["limite_mensal"] = _limpar_numero(df_orc["limite_mensal"])
 
-    return df_lanc, df_regras, df_orc
+    return df_lanc, df_cat, df_membros, df_regras, df_orc
 
 
 def salvar_lancamentos(novos_df: pd.DataFrame):
@@ -163,17 +278,100 @@ def salvar_lancamentos(novos_df: pd.DataFrame):
     sheet = gc.open_by_key(st.secrets["app_config"]["spreadsheet_id"])
     ws = sheet.worksheet("Lancamentos")
 
-    rows = novos_df[ABAS_PADRAO["Lancamentos"]].astype(str).values.tolist()
+    rows = []
+    for _, r in novos_df.iterrows():
+        rows.append([
+            str(r["id_transacao"]),
+            str(r["data"])[:10],
+            str(r["mes_ref"])[:7],
+            str(r["conta"]),
+            str(r.get("titular", "Família / Casa") or "Família / Casa"),
+            str(r["descricao"]),
+            round(float(r["valor"]), 2),
+            str(r["tipo"]),
+            str(r["categoria"]),
+            str(r.get("subcategoria", "Geral") or "Geral"),
+            str(r["arquivo_origem"]),
+        ])
     if rows:
-        ws.append_rows(rows, value_input_option="USER_ENTERED")
+        ws.append_rows(rows, value_input_option="RAW")
         st.cache_data.clear()
 
 
-def salvar_novas_regras(regras_novas: list[tuple[str, str]]):
+def reescrever_lancamentos(df_atualizado: pd.DataFrame):
+    gc, _ = get_google_clients()
+    sheet = gc.open_by_key(st.secrets["app_config"]["spreadsheet_id"])
+    ws = sheet.worksheet("Lancamentos")
+
+    linhas = [ABAS_PADRAO["Lancamentos"]]
+    for _, r in df_atualizado.iterrows():
+        linhas.append([
+            str(r["id_transacao"]),
+            str(r["data"])[:10],
+            str(r["mes_ref"])[:7],
+            str(r["conta"]),
+            str(r.get("titular", "Família / Casa") or "Família / Casa"),
+            str(r["descricao"]),
+            round(float(r["valor"]), 2),
+            str(r["tipo"]),
+            str(r["categoria"]),
+            str(r.get("subcategoria", "Geral") or "Geral"),
+            str(r["arquivo_origem"]),
+        ])
+    ws.clear()
+    ws.update(values=linhas, range_name="A1", value_input_option="RAW")
+    st.cache_data.clear()
+
+
+def adicionar_categoria_subcategoria(categoria: str, subcategoria: str, tipo: str = "Despesa"):
+    gc, _ = get_google_clients()
+    sheet = gc.open_by_key(st.secrets["app_config"]["spreadsheet_id"])
+    ws = sheet.worksheet("Categorias")
+    ws.append_row([categoria.strip(), subcategoria.strip() or "Geral", tipo.strip()], value_input_option="RAW")
+    st.cache_data.clear()
+
+
+def salvar_membros_tabela(df_membros_novo: pd.DataFrame):
+    gc, _ = get_google_clients()
+    sheet = gc.open_by_key(st.secrets["app_config"]["spreadsheet_id"])
+    ws = sheet.worksheet("Membros")
+
+    linhas = [ABAS_PADRAO["Membros"]]
+    for _, r in df_membros_novo.iterrows():
+        tit = str(r["titular"]).strip()
+        if not tit:
+            continue
+        perf = str(r.get("perfil", "Membro") or "Membro").strip()
+        linhas.append([tit, perf])
+    ws.clear()
+    ws.update(values=linhas, range_name="A1", value_input_option="RAW")
+    st.cache_data.clear()
+
+
+def salvar_novas_regras(regras_novas: list[tuple[str, str, str]]):
     if not regras_novas:
         return
     gc, _ = get_google_clients()
     sheet = gc.open_by_key(st.secrets["app_config"]["spreadsheet_id"])
     ws = sheet.worksheet("Regras_De_Para")
-    ws.append_rows([[kw.upper().strip(), grp] for kw, grp in regras_novas], value_input_option="USER_ENTERED")
+    rows = [[kw.upper().strip(), cat.strip(), sub.strip() or "Geral"] for kw, cat, sub in regras_novas]
+    ws.append_rows(rows, value_input_option="RAW")
+    st.cache_data.clear()
+
+
+def salvar_orcamento_tabela(df_orc_novo: pd.DataFrame):
+    gc, _ = get_google_clients()
+    sheet = gc.open_by_key(st.secrets["app_config"]["spreadsheet_id"])
+    ws = sheet.worksheet("Orcamento")
+
+    linhas = [ABAS_PADRAO["Orcamento"]]
+    for _, r in df_orc_novo.iterrows():
+        cat = str(r["categoria"]).strip()
+        if not cat:
+            continue
+        sub = str(r.get("subcategoria", "Geral") or "Geral").strip()
+        lim = round(float(r["limite_mensal"] or 0.0), 2)
+        linhas.append([cat, sub, lim])
+    ws.clear()
+    ws.update(values=linhas, range_name="A1", value_input_option="RAW")
     st.cache_data.clear()

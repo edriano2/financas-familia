@@ -31,7 +31,7 @@ def _normalizar_ofx(file_bytes: bytes) -> io.BytesIO:
     return io.BytesIO(texto.encode("utf-8"))
 
 
-def parse_ofx(file_bytes: bytes, nome_conta: str, nome_arquivo: str) -> pd.DataFrame:
+def parse_ofx(file_bytes: bytes, nome_conta: str, nome_arquivo: str, titular_padrao: str = "Família / Casa") -> pd.DataFrame:
     buffer = _normalizar_ofx(file_bytes)
     ofx = OfxParser.parse(buffer)
     registros = []
@@ -51,21 +51,25 @@ def parse_ofx(file_bytes: bytes, nome_conta: str, nome_arquivo: str) -> pd.DataF
                 "data": data_str,
                 "mes_ref": mes_ref,
                 "conta": nome_conta,
+                "titular": titular_padrao,
                 "descricao": desc,
                 "valor": round(valor_abs, 2),
                 "tipo": tipo,
-                "grupo": "A Classificar",
+                "categoria": "A Classificar",
+                "subcategoria": "Geral",
                 "arquivo_origem": nome_arquivo,
             })
 
     return pd.DataFrame(registros)
 
 
-def parse_pdf_fatura(file_bytes: bytes, nome_conta: str, nome_arquivo: str, ano_padrao: int) -> pd.DataFrame:
-    """
-    Extrai lançamentos de faturas de cartão em PDF no padrão brasileiro:
-    Ex: '12/11 SUPERMERCADO CENTRAL 485,90' ou '12/11/2026 POSTO AVENIDA R$ 210,00'
-    """
+def parse_pdf_fatura(
+    file_bytes: bytes,
+    nome_conta: str,
+    nome_arquivo: str,
+    ano_padrao: int,
+    titular_padrao: str = "Família / Casa",
+) -> pd.DataFrame:
     padrao_linha = re.compile(
         r"(\d{2}/\d{2}(?:/\d{2,4})?)\s+(.+?)\s+(-?\s*(?:R\$\s*)?\d{1,3}(?:\.\d{3})*,\d{2})$"
     )
@@ -114,10 +118,12 @@ def parse_pdf_fatura(file_bytes: bytes, nome_conta: str, nome_arquivo: str, ano_
                     "data": data_str,
                     "mes_ref": data_dt.strftime("%Y-%m"),
                     "conta": nome_conta,
+                    "titular": titular_padrao,
                     "descricao": desc,
                     "valor": round(valor_abs, 2),
                     "tipo": tipo,
-                    "grupo": "A Classificar",
+                    "categoria": "A Classificar",
+                    "subcategoria": "Geral",
                     "arquivo_origem": nome_arquivo,
                 })
 
@@ -128,17 +134,23 @@ def aplicar_regras_classificacao(df: pd.DataFrame, df_regras: pd.DataFrame) -> p
     if df.empty or df_regras.empty:
         return df
 
-    regras = list(zip(df_regras["palavra_chave"].astype(str), df_regras["grupo"].astype(str)))
+    regras = list(
+        zip(
+            df_regras["palavra_chave"].astype(str),
+            df_regras["categoria"].astype(str),
+            df_regras["subcategoria"].astype(str),
+        )
+    )
 
     def classificar(row):
         if row["tipo"] == "Receita":
-            return "Receitas"
+            return pd.Series(["Receitas", "Salário / Pró-labore"])
         desc_up = str(row["descricao"]).upper()
-        for palavra, grupo in regras:
+        for palavra, cat, sub in regras:
             if palavra.strip() and palavra.upper().strip() in desc_up:
-                return grupo
-        return "A Classificar"
+                return pd.Series([cat, sub if sub.strip() else "Geral"])
+        return pd.Series(["A Classificar", "Geral"])
 
     df = df.copy()
-    df["grupo"] = df.apply(classificar, axis=1)
+    df[["categoria", "subcategoria"]] = df.apply(classificar, axis=1)
     return df
