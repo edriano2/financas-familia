@@ -1,3 +1,4 @@
+import hashlib
 import io
 from datetime import datetime
 import pandas as pd
@@ -29,7 +30,8 @@ ABAS_PADRAO = {
     "Membros": ["titular", "perfil"],
     "Regras_De_Para": ["palavra_chave", "categoria", "subcategoria"],
     "Orcamento": ["categoria", "subcategoria", "limite_mensal"],
-    "Cartoes": ["cartao", "titular", "limite_total", "dia_fechamento", "dia_vencimento"],
+    "Cartoes": ["cartao", "instituicao", "titular", "limite_total", "dia_fechamento", "dia_vencimento"],
+    "Usuarios": ["usuario", "nome_exibicao", "senha_hash", "perfil", "ativo"],
 }
 
 CATEGORIAS_INICIAIS = [
@@ -88,8 +90,54 @@ ORCAMENTO_INICIAL = [
 ]
 
 CARTOES_INICIAIS = [
-    ["Itaú Personalité", "Família / Casa", 123116.00, 4, 11],
+    ["Itaú Personalité", "Itaú", "Família / Casa", 123116.00, 4, 11],
 ]
+
+
+def gerar_hash_senha(senha: str) -> str:
+    base = f"financas_familia_auth_v1:{str(senha).strip()}"
+    return hashlib.sha256(base.encode("utf-8")).hexdigest()
+
+
+def inferir_instituicao_por_nome(nome: str) -> str:
+    txt = str(nome).lower().strip()
+    if "itaú" in txt or "itau" in txt or "personalit" in txt:
+        return "Itaú"
+    if "nubank" in txt or txt.startswith("nu ") or txt == "nu":
+        return "Nubank"
+    if "bradesco" in txt:
+        return "Bradesco"
+    if "banco do brasil" in txt or txt.startswith("bb ") or "ourocard" in txt:
+        return "Banco do Brasil"
+    if "santander" in txt:
+        return "Santander"
+    if "caixa" in txt or "cef" in txt:
+        return "Caixa"
+    if "inter" in txt:
+        return "Inter"
+    if "c6" in txt:
+        return "C6 Bank"
+    if "btg" in txt:
+        return "BTG Pactual"
+    if "xp" in txt:
+        return "XP"
+    if "sicredi" in txt:
+        return "Sicredi"
+    if "sicoob" in txt:
+        return "Sicoob"
+    if "picpay" in txt:
+        return "PicPay"
+    if "mercado pago" in txt or "mercadopago" in txt:
+        return "Mercado Pago"
+    return "Outro"
+
+
+def _usuarios_iniciais() -> list[list[str]]:
+    pin_secret = str(st.secrets.get("app_config", {}).get("family_pin", "")).strip()
+    senha_padrao = pin_secret if pin_secret else "1234"
+    return [
+        ["admin", "Administrador", gerar_hash_senha(senha_padrao), "Administrador", "Sim"]
+    ]
 
 
 def _limpar_numero(serie: pd.Series) -> pd.Series:
@@ -183,10 +231,14 @@ def _migrar_aba_se_necessario(ws, nome_aba: str):
     colunas_esperadas = ABAS_PADRAO[nome_aba]
     if not valores:
         ws.append_row(colunas_esperadas, value_input_option="RAW")
+        if nome_aba == "Usuarios":
+            ws.append_rows(_usuarios_iniciais(), value_input_option="RAW")
         return
 
     header = valores[0]
     if header == colunas_esperadas:
+        if nome_aba == "Usuarios" and len(valores) == 1:
+            ws.append_rows(_usuarios_iniciais(), value_input_option="RAW")
         return
 
     df_antigo = pd.DataFrame(valores[1:], columns=header)
@@ -199,12 +251,21 @@ def _migrar_aba_se_necessario(ws, nome_aba: str):
                 df_antigo[col] = "Geral"
             elif col == "titular":
                 df_antigo[col] = "Família / Casa"
+            elif col == "instituicao":
+                if "cartao" in df_antigo.columns:
+                    df_antigo[col] = df_antigo["cartao"].apply(inferir_instituicao_por_nome)
+                else:
+                    df_antigo[col] = "Outro"
             elif col == "dia_fechamento":
                 df_antigo[col] = 4
             elif col == "dia_vencimento":
                 df_antigo[col] = 11
             elif col == "limite_total":
                 df_antigo[col] = 0.0
+            elif col == "ativo":
+                df_antigo[col] = "Sim"
+            elif col == "perfil":
+                df_antigo[col] = "Membro"
             else:
                 df_antigo[col] = ""
 
@@ -233,9 +294,52 @@ def inicializar_planilha():
                 ws.append_rows(ORCAMENTO_INICIAL, value_input_option="RAW")
             elif nome_aba == "Cartoes":
                 ws.append_rows(CARTOES_INICIAIS, value_input_option="RAW")
+            elif nome_aba == "Usuarios":
+                ws.append_rows(_usuarios_iniciais(), value_input_option="RAW")
         else:
             ws = sheet.worksheet(nome_aba)
             _migrar_aba_se_necessario(ws, nome_aba)
+
+
+@st.cache_data(ttl=30)
+def carregar_usuarios() -> pd.DataFrame:
+    inicializar_planilha()
+    gc, _ = get_google_clients()
+    sheet = gc.open_by_key(st.secrets["app_config"]["spreadsheet_id"])
+    df_u = pd.DataFrame(sheet.worksheet("Usuarios").get_all_records())
+    if df_u.empty:
+        df_u = pd.DataFrame(_usuarios_iniciais(), columns=ABAS_PADRAO["Usuarios"])
+    else:
+        for col in ABAS_PADRAO["Usuarios"]:
+            if col not in df_u.columns:
+                df_u[col] = "Sim" if col == "ativo" else ""
+        df_u["usuario"] = df_u["usuario"].astype(str).str.strip().str.lower()
+        df_u["nome_exibicao"] = df_u["nome_exibicao"].astype(str).str.strip()
+        df_u["senha_hash"] = df_u["senha_hash"].astype(str).str.strip()
+        df_u["perfil"] = df_u["perfil"].astype(str).str.strip().replace("", "Membro")
+        df_u["ativo"] = df_u["ativo"].astype(str).str.strip().replace("", "Sim")
+    return df_u
+
+
+def salvar_usuarios_tabela(df_usuarios_novo: pd.DataFrame):
+    gc, _ = get_google_clients()
+    sheet = gc.open_by_key(st.secrets["app_config"]["spreadsheet_id"])
+    ws = sheet.worksheet("Usuarios")
+
+    linhas = [ABAS_PADRAO["Usuarios"]]
+    for _, r in df_usuarios_novo.iterrows():
+        usr = str(r["usuario"]).strip().lower()
+        if not usr:
+            continue
+        nome = str(r.get("nome_exibicao", usr) or usr).strip()
+        shash = str(r.get("senha_hash", "")).strip()
+        perf = str(r.get("perfil", "Membro") or "Membro").strip()
+        ativo = str(r.get("ativo", "Sim") or "Sim").strip()
+        linhas.append([usr, nome, shash, perf, ativo])
+
+    ws.clear()
+    ws.update(values=linhas, range_name="A1", value_input_option="RAW")
+    st.cache_data.clear()
 
 
 @st.cache_data(ttl=30)
@@ -293,6 +397,13 @@ def carregar_dados() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataF
         df_cartoes = pd.DataFrame(columns=ABAS_PADRAO["Cartoes"])
     else:
         df_cartoes["cartao"] = df_cartoes["cartao"].astype(str).str.strip()
+        if "instituicao" not in df_cartoes.columns:
+            df_cartoes["instituicao"] = df_cartoes["cartao"].apply(inferir_instituicao_por_nome)
+        else:
+            df_cartoes["instituicao"] = df_cartoes.apply(
+                lambda r: str(r["instituicao"]).strip() if str(r["instituicao"]).strip() else inferir_instituicao_por_nome(r["cartao"]),
+                axis=1,
+            )
         df_cartoes["titular"] = df_cartoes["titular"].astype(str).str.strip().replace("", "Família / Casa")
         df_cartoes["limite_total"] = _limpar_numero(df_cartoes["limite_total"])
         df_cartoes["dia_fechamento"] = pd.to_numeric(df_cartoes["dia_fechamento"], errors="coerce").fillna(4).astype(int)
@@ -434,11 +545,12 @@ def salvar_cartoes_tabela(df_cartoes_novo: pd.DataFrame):
         nome_c = str(r["cartao"]).strip()
         if not nome_c:
             continue
+        inst = str(r.get("instituicao", "") or "").strip() or inferir_instituicao_por_nome(nome_c)
         tit = str(r.get("titular", "Família / Casa") or "Família / Casa").strip()
         lim = round(float(r["limite_total"] or 0.0), 2)
         fech = int(min(max(int(r.get("dia_fechamento", 4) or 4), 1), 31))
         venc = int(min(max(int(r.get("dia_vencimento", 11) or 11), 1), 31))
-        linhas.append([nome_c, tit, lim, fech, venc])
+        linhas.append([nome_c, inst, tit, lim, fech, venc])
     ws.clear()
     ws.update(values=linhas, range_name="A1", value_input_option="RAW")
     st.cache_data.clear()
