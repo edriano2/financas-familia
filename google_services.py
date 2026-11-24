@@ -28,6 +28,7 @@ ABAS_PADRAO = {
     "Membros": ["titular", "perfil"],
     "Regras_De_Para": ["palavra_chave", "categoria", "subcategoria"],
     "Orcamento": ["categoria", "subcategoria", "limite_mensal"],
+    "Cartoes": ["cartao", "titular", "limite_total", "dia_fechamento", "dia_vencimento"],
 }
 
 CATEGORIAS_INICIAIS = [
@@ -83,6 +84,10 @@ ORCAMENTO_INICIAL = [
     ["Assinaturas", "Geral", 300.00],
     ["Educação", "Geral", 800.00],
     ["Outros", "Geral", 1000.00],
+]
+
+CARTOES_INICIAIS = [
+    ["Nubank", "Família / Casa", 5000.00, 3, 10],
 ]
 
 
@@ -189,6 +194,12 @@ def _migrar_aba_se_necessario(ws, nome_aba: str):
                 df_antigo[col] = "Geral"
             elif col == "titular":
                 df_antigo[col] = "Família / Casa"
+            elif col == "dia_fechamento":
+                df_antigo[col] = 5
+            elif col == "dia_vencimento":
+                df_antigo[col] = 12
+            elif col == "limite_total":
+                df_antigo[col] = 0.0
             else:
                 df_antigo[col] = ""
 
@@ -215,13 +226,15 @@ def inicializar_planilha():
                 ws.append_rows(REGRAS_INICIAIS, value_input_option="RAW")
             elif nome_aba == "Orcamento":
                 ws.append_rows(ORCAMENTO_INICIAL, value_input_option="RAW")
+            elif nome_aba == "Cartoes":
+                ws.append_rows(CARTOES_INICIAIS, value_input_option="RAW")
         else:
             ws = sheet.worksheet(nome_aba)
             _migrar_aba_se_necessario(ws, nome_aba)
 
 
 @st.cache_data(ttl=20)
-def carregar_dados() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def carregar_dados() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     inicializar_planilha()
     gc, _ = get_google_clients()
     sheet = gc.open_by_key(st.secrets["app_config"]["spreadsheet_id"])
@@ -231,6 +244,7 @@ def carregar_dados() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataF
     df_membros = pd.DataFrame(sheet.worksheet("Membros").get_all_records())
     df_regras = pd.DataFrame(sheet.worksheet("Regras_De_Para").get_all_records())
     df_orc = pd.DataFrame(sheet.worksheet("Orcamento").get_all_records())
+    df_cartoes = pd.DataFrame(sheet.worksheet("Cartoes").get_all_records())
 
     if df_lanc.empty:
         df_lanc = pd.DataFrame(columns=ABAS_PADRAO["Lancamentos"])
@@ -270,7 +284,16 @@ def carregar_dados() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataF
             df_orc["subcategoria"] = "Geral"
         df_orc["limite_mensal"] = _limpar_numero(df_orc["limite_mensal"])
 
-    return df_lanc, df_cat, df_membros, df_regras, df_orc
+    if df_cartoes.empty:
+        df_cartoes = pd.DataFrame(columns=ABAS_PADRAO["Cartoes"])
+    else:
+        df_cartoes["cartao"] = df_cartoes["cartao"].astype(str).str.strip()
+        df_cartoes["titular"] = df_cartoes["titular"].astype(str).str.strip().replace("", "Família / Casa")
+        df_cartoes["limite_total"] = _limpar_numero(df_cartoes["limite_total"])
+        df_cartoes["dia_fechamento"] = pd.to_numeric(df_cartoes["dia_fechamento"], errors="coerce").fillna(5).astype(int)
+        df_cartoes["dia_vencimento"] = pd.to_numeric(df_cartoes["dia_vencimento"], errors="coerce").fillna(12).astype(int)
+
+    return df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes
 
 
 def salvar_lancamentos(novos_df: pd.DataFrame):
@@ -390,6 +413,26 @@ def salvar_orcamento_tabela(df_orc_novo: pd.DataFrame):
         sub = str(r.get("subcategoria", "Geral") or "Geral").strip()
         lim = round(float(r["limite_mensal"] or 0.0), 2)
         linhas.append([cat, sub, lim])
+    ws.clear()
+    ws.update(values=linhas, range_name="A1", value_input_option="RAW")
+    st.cache_data.clear()
+
+
+def salvar_cartoes_tabela(df_cartoes_novo: pd.DataFrame):
+    gc, _ = get_google_clients()
+    sheet = gc.open_by_key(st.secrets["app_config"]["spreadsheet_id"])
+    ws = sheet.worksheet("Cartoes")
+
+    linhas = [ABAS_PADRAO["Cartoes"]]
+    for _, r in df_cartoes_novo.iterrows():
+        nome_c = str(r["cartao"]).strip()
+        if not nome_c:
+            continue
+        tit = str(r.get("titular", "Família / Casa") or "Família / Casa").strip()
+        lim = round(float(r["limite_total"] or 0.0), 2)
+        fech = int(min(max(int(r.get("dia_fechamento", 5) or 5), 1), 31))
+        venc = int(min(max(int(r.get("dia_vencimento", 12) or 12), 1), 31))
+        linhas.append([nome_c, tit, lim, fech, venc])
     ws.clear()
     ws.update(values=linhas, range_name="A1", value_input_option="RAW")
     st.cache_data.clear()
