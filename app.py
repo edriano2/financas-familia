@@ -221,7 +221,6 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
         """
         dark_overrides = ""
 
-    # Oculta o botão "Manage app" / badges do Streamlit Cloud para usuários não-administradores
     manage_app_css = ""
     if not eh_admin:
         manage_app_css = """
@@ -240,7 +239,6 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
         <style>
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
-        /* EVITA QUE A TELA FIQUE BRANCA/DESBOTADA AO ATUALIZAR FILTROS */
         [data-stale="true"] {{
             opacity: 0.96 !important;
         }}
@@ -248,7 +246,6 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
         .stSpinner {{
             display: none !important;
         }}
-        /* Mantém o stStatusWidget fora da tela para acionar o termômetro visual via :has() */
         div[data-testid="stStatusWidget"] {{
             position: fixed !important;
             top: -200px !important;
@@ -295,9 +292,7 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             width: 100% !important;
         }}
 
-        /* =====================================================================
-           TERMÔMETRO FLUTUANTE DE ATUALIZAÇÃO EM TEMPO REAL (ANTI-TELA BRANCA)
-           ===================================================================== */
+        /* TERMÔMETRO FLUTUANTE DE ATUALIZAÇÃO EM TEMPO REAL */
         @keyframes mbThermoSlide {{
             0% {{ background-position: 0% 50%; }}
             100% {{ background-position: 200% 50%; }}
@@ -339,9 +334,7 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             animation: mbThermoSlide 0.9s linear infinite !important;
         }}
 
-        /* =====================================================================
-           LINHAS COMPACTAS INLINE
-           ===================================================================== */
+        /* LINHAS COMPACTAS INLINE */
         div[data-testid="stHorizontalBlock"]:has(.mb-inline-row) {{
             display: flex !important;
             flex-direction: row !important;
@@ -418,9 +411,7 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             white-space: nowrap !important;
         }}
 
-        /* =====================================================================
-           BARRA DE MENUS PRINCIPAL (POSICIONADA ANTES DO ONLINE 100%)
-           ===================================================================== */
+        /* BARRA DE MENUS PRINCIPAL (ANTES DO ONLINE 100%) */
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-main-menu-anchor) {{
             background: var(--mobills-card) !important;
             border: 1px solid var(--mobills-border) !important;
@@ -452,9 +443,7 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             color: #FFFFFF !important;
         }}
 
-        /* =====================================================================
-           TERMÔMETRO DE ATUALIZAÇÃO (ABAIXO DOS MENUS)
-           ===================================================================== */
+        /* TERMÔMETRO DE ATUALIZAÇÃO (ABAIXO DOS MENUS) */
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-thermo-anchor) {{
             background: var(--mobills-card) !important;
             border: 1px solid var(--mobills-border) !important;
@@ -525,9 +514,7 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             white-space: nowrap !important;
         }}
 
-        /* =====================================================================
-           PÍLULAS DE FILTRO FÁCIL
-           ===================================================================== */
+        /* PÍLULAS DE FILTRO FÁCIL */
         div[data-testid="stSegmentedControl"] {{
             width: 100% !important;
         }}
@@ -600,9 +587,7 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             white-space: nowrap;
         }}
 
-        /* =====================================================================
-           LOGOTIPOS DAS INSTITUIÇÕES FINANCEIRAS
-           ===================================================================== */
+        /* LOGOTIPOS DAS INSTITUIÇÕES FINANCEIRAS */
         .mb-bank-img {{
             width: 38px;
             height: 38px;
@@ -620,9 +605,7 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             flex-shrink: 0;
         }}
 
-        /* =====================================================================
-           LISTA RANKEADA MOBILLS
-           ===================================================================== */
+        /* LISTA RANKEADA MOBILLS */
         .mb-rank-list {{ margin-top: 4px; }}
         .mb-rank-row {{
             display: flex;
@@ -861,6 +844,17 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
         }}
         .mobills-login-card * {{ color: #FFFFFF !important; }}
 
+        .mb-readonly-role-box {{
+            background: var(--mobills-pill-soft);
+            color: var(--mobills-pill-soft-txt);
+            border: 1px solid var(--mobills-border);
+            border-radius: 12px;
+            padding: 9px 12px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            margin: 6px 0 10px 0;
+        }}
+
         div.stButton > button {{
             min-height: 42px !important;
             border-radius: 13px !important;
@@ -873,9 +867,7 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             color: #FFFFFF !important;
         }}
 
-        /* =====================================================================
-           CELULAR (<= 768px): EMPILHA COLUNAS 100% LARGURA
-           ===================================================================== */
+        /* CELULAR (<= 768px): EMPILHA COLUNAS 100% LARGURA */
         @media (max-width: 768px) {{
             .block-container {{
                 padding-top: 0.45rem !important;
@@ -968,7 +960,15 @@ def verificar_acesso() -> bool:
     if st.session_state.get("autenticado"):
         return True
 
-    df_usuarios = carregar_usuarios()
+    try:
+        df_usuarios = carregar_usuarios()
+    except Exception:
+        st.warning("Conexão temporariamente ocupada com o Google Sheets. Aguarde alguns segundos e clique abaixo.")
+        if st.button("🔄 Tentar Novamente", type="primary"):
+            st.cache_data.clear()
+            st.rerun()
+        return False
+
     pin_correto = str(st.secrets.get("app_config", {}).get("family_pin", "")).strip()
 
     _, col_centro, _ = st.columns([1, 1.35, 1])
@@ -996,12 +996,12 @@ def verificar_acesso() -> bool:
         with st.container(border=True):
             if modo_login.startswith("🔐"):
                 usr_in = st.text_input(
-                    "Usuário (ou deixe em branco para entrar com PIN)",
-                    placeholder="Ex: admin, edriano, luciane",
+                    "Usuário",
+                    placeholder="Ex: edriano",
                     key="login_usr_input",
                 )
                 senha_in = st.text_input(
-                    "Senha ou PIN",
+                    "Senha",
                     type="password",
                     placeholder="Digite sua senha",
                     key="login_pwd_input",
@@ -1010,7 +1010,6 @@ def verificar_acesso() -> bool:
                     usr_clean = usr_in.strip().lower()
                     senha_clean = senha_in.strip()
 
-                    # 1. Autenticação por Usuário + Senha na planilha Usuarios
                     if usr_clean:
                         match_u = df_usuarios[df_usuarios["usuario"] == usr_clean]
                         if match_u.empty:
@@ -1027,31 +1026,27 @@ def verificar_acesso() -> bool:
                                 st.rerun()
                             else:
                                 st.error("Senha incorreta.")
-                    # 2. Fallback por PIN rápido de Administrador
                     elif pin_correto and senha_clean == pin_correto:
                         st.session_state["autenticado"] = True
-                        st.session_state["usuario_logado"] = "admin"
-                        st.session_state["nome_usuario_logado"] = "Administrador"
+                        st.session_state["usuario_logado"] = "edriano"
+                        st.session_state["nome_usuario_logado"] = "Edriano"
                         st.session_state["perfil_usuario_logado"] = "Administrador"
                         st.rerun()
                     else:
                         st.error("Informe seu usuário e senha válidos.")
-                st.caption("Primeiro acesso padrão: usuário `admin` (senha = PIN configurado ou `1234`).")
             else:
-                st.markdown("**Criar Nova Conta de Acesso**")
+                st.markdown("**Criar Nova Conta (Acesso Visualizador)**")
                 novo_nome = st.text_input("Nome de Exibição", placeholder="Ex: Luciane", key="reg_nome_in")
                 novo_usr = st.text_input("Usuário (login sem espaços)", placeholder="Ex: luciane", key="reg_usr_in")
                 nova_senha = st.text_input("Senha", type="password", placeholder="Mínimo 4 caracteres", key="reg_pwd_in")
                 conf_senha = st.text_input("Confirmar Senha", type="password", placeholder="Repita a senha", key="reg_pwd2_in")
 
-                tem_admin_ativo = (
-                    not df_usuarios.empty
-                    and ((df_usuarios["perfil"] == "Administrador") & (df_usuarios["ativo"].str.lower() == "sim")).any()
+                st.markdown(
+                    '<div class="mb-readonly-role-box">👁️ Perfil de Acesso: Visualizador (somente consulta; o Administrador pode alterar depois)</div>',
+                    unsafe_allow_html=True,
                 )
-                opcoes_perf_reg = ["Membro", "Visualizador"] if tem_admin_ativo else ["Administrador", "Membro", "Visualizador"]
-                perfil_reg = st.selectbox("Perfil de Acesso", opcoes_perf_reg, key="reg_perfil_in")
 
-                if st.button("Criar Conta e Entrar", type="primary", use_container_width=True, key="reg_criar_btn"):
+                if st.button("Criar Conta Visualizador e Entrar", type="primary", use_container_width=True, key="reg_criar_btn"):
                     u_clean = novo_usr.strip().lower().replace(" ", "")
                     if not novo_nome.strip() or not u_clean:
                         st.warning("Preencha seu nome e usuário.")
@@ -1066,7 +1061,7 @@ def verificar_acesso() -> bool:
                             "usuario": u_clean,
                             "nome_exibicao": novo_nome.strip(),
                             "senha_hash": gerar_hash_senha(nova_senha.strip()),
-                            "perfil": perfil_reg,
+                            "perfil": "Visualizador",
                             "ativo": "Sim",
                         }])
                         df_u_comb = pd.concat([df_usuarios, novo_reg], ignore_index=True)
@@ -1074,8 +1069,8 @@ def verificar_acesso() -> bool:
                         st.session_state["autenticado"] = True
                         st.session_state["usuario_logado"] = u_clean
                         st.session_state["nome_usuario_logado"] = novo_nome.strip()
-                        st.session_state["perfil_usuario_logado"] = perfil_reg
-                        st.success("Conta criada com sucesso!")
+                        st.session_state["perfil_usuario_logado"] = "Visualizador"
+                        st.success("Conta Visualizador criada com sucesso!")
                         st.rerun()
     return False
 
@@ -1627,12 +1622,20 @@ injetar_estilo_mobills(
 if not verificar_acesso():
     st.stop()
 
-usuario_logado = st.session_state.get("usuario_logado", "admin")
-nome_usuario_logado = st.session_state.get("nome_usuario_logado", "Administrador")
+usuario_logado = st.session_state.get("usuario_logado", "edriano")
+nome_usuario_logado = st.session_state.get("nome_usuario_logado", "Edriano")
 perfil_usuario_logado = st.session_state.get("perfil_usuario_logado", "Administrador")
 eh_admin = perfil_usuario_logado == "Administrador"
 
-df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes, hora_sync = carregar_dados()
+try:
+    df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes, hora_sync = carregar_dados()
+except Exception:
+    st.warning("A API do Google Sheets atingiu o limite temporário de leitura por minuto. Aguarde alguns segundos e clique abaixo.")
+    if st.button("🔄 Recarregar Dados", type="primary"):
+        st.cache_data.clear()
+        st.rerun()
+    st.stop()
+
 ocultar_valores = st.session_state["ocultar_valores"]
 modo_escuro = st.session_state["modo_escuro_mobills"]
 layout_celular = st.session_state["layout_celular"]
@@ -2218,7 +2221,6 @@ elif menu_ativo == "⚙️ Cartões":
             unsafe_allow_html=True,
         )
 
-        # Lista visual dos cartões cadastrados com Logotipo da Instituição + Botão Excluir individual
         if not df_cartoes.empty:
             for idx_c, rc in df_cartoes.iterrows():
                 nome_c = str(rc["cartao"]).strip()
@@ -2296,7 +2298,6 @@ elif menu_ativo == "⚙️ Cartões":
                     st.session_state["feedback_operacao"] = f"Cartão '{nome_limpo}' salvo!"
                     st.rerun()
 
-    # Membros da família com botão Excluir
     with st.container(border=True):
         st.markdown(
             '<div class="mb-card-header"><span class="mb-card-title">👨‍👩‍👧‍👦 Membros / Titulares da Família</span>'
@@ -2340,7 +2341,6 @@ elif menu_ativo == "⚙️ Cartões":
                     st.session_state["feedback_operacao"] = f"Membro '{novo_mem_nome.strip()}' adicionado!"
                     st.rerun()
 
-    # Metas de Orçamento com botão Excluir
     with st.container(border=True):
         st.markdown(
             '<div class="mb-card-header"><span class="mb-card-title">🎯 Planejamento Mensal (Metas de Orçamento)</span>'
@@ -2389,7 +2389,6 @@ elif menu_ativo == "⚙️ Cartões":
                 st.session_state["feedback_operacao"] = f"Meta de '{orc_cat_sel}' salva!"
                 st.rerun()
 
-    # Categorias e Regras
     with st.container(border=True):
         st.markdown(
             '<div class="mb-card-header"><span class="mb-card-title">🏷️ Categorias e Subcategorias</span>'
@@ -2463,7 +2462,7 @@ elif menu_ativo in ("👥 Usuários", "🔑 Senha"):
                 adm_novo_perfil = st.selectbox(
                     "Perfil de Acesso",
                     ["Administrador", "Membro", "Visualizador"],
-                    index=1,
+                    index=2,
                     key="adm_u_perfil",
                 )
 
@@ -2521,7 +2520,7 @@ elif menu_ativo in ("👥 Usuários", "🔑 Senha"):
                     ed_u1, ed_u2, ed_u3 = st.columns([1.2, 1.3, 1])
                     with ed_u1:
                         opcoes_p = ["Administrador", "Membro", "Visualizador"]
-                        idx_p = opcoes_p.index(perf_u) if perf_u in opcoes_p else 1
+                        idx_p = opcoes_p.index(perf_u) if perf_u in opcoes_p else 2
                         novo_p_u = st.selectbox(
                             "Perfil",
                             opcoes_p,
