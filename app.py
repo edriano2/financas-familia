@@ -24,7 +24,11 @@ from parsers import (
     aplicar_regras_classificacao,
     gerar_hash_transacao,
     parse_ofx,
+    parse_csv_extrato,
     parse_pdf_fatura,
+    classificar_natureza_fluxo,
+    eh_resgate_investimento,
+    eh_transferencia_movimentacao,
 )
 
 # ==============================================================================
@@ -1707,15 +1711,39 @@ if menu_ativo == "📊 Gráficos":
             st.caption("💳 Filtro rápido por Conta / Cartão")
             conta_sel = seletor_pilulas("Conta", opcoes_conta, "Todas", key="pill_filtro_conta")
 
+    ocultar_nao_operacional = st.toggle(
+        "🔒 Ocultar Resgates de Aplicação (Cofrinho) e Transferências no resultado",
+        value=True,
+        key="toggle_ignorar_nao_operacional",
+        help="Separa resgates de cofrinho/aplicações e transferências para que resgates de aplicação não pareçam receita operacional.",
+    )
+
     df_mes = df_lanc[df_lanc["mes_ref"] == mes_sel].copy()
     if titular_sel != "Todos":
         df_mes = df_mes[df_mes["titular"] == titular_sel]
     if conta_sel != "Todas":
         df_mes = df_mes[df_mes["conta"] == conta_sel]
 
-    receitas = df_mes[df_mes["tipo"] == "Receita"]["valor"].sum()
-    despesas = df_mes[df_mes["tipo"] == "Despesa"]["valor"].sum()
+    if not df_mes.empty:
+        df_mes["_fluxo_tipo"] = df_mes.apply(classificar_natureza_fluxo, axis=1)
+        resgates_aplic_total = df_mes[
+            (df_mes["tipo"] == "Receita") & (df_mes["_fluxo_tipo"] == "Resgate Aplicação")
+        ]["valor"].sum()
+        transf_saidas_total = df_mes[
+            (df_mes["tipo"] == "Despesa") & (df_mes["_fluxo_tipo"] == "Transferência / Aplicação")
+        ]["valor"].sum()
+    else:
+        resgates_aplic_total = 0.0
+        transf_saidas_total = 0.0
+
+    df_mes_calc = df_mes.copy()
+    if ocultar_nao_operacional and not df_mes_calc.empty:
+        df_mes_calc = df_mes_calc[df_mes_calc["_fluxo_tipo"] == "Operacional"]
+
+    receitas = df_mes_calc[df_mes_calc["tipo"] == "Receita"]["valor"].sum()
+    despesas = df_mes_calc[df_mes_calc["tipo"] == "Despesa"]["valor"].sum()
     saldo = receitas - despesas
+    rotulo_saldo = "Resultado Operacional" if ocultar_nao_operacional else "Saldo Bruto"
 
     cor_saldo_dot = "#6D28D9" if saldo >= 0 else "#FF3B5C"
     st.markdown(
@@ -1724,7 +1752,7 @@ if menu_ativo == "📊 Gráficos":
             <div class="mb-sum-card">
                 <div class="mb-sum-dot" style="background: {cor_saldo_dot};">⚖️</div>
                 <div>
-                    <div class="mb-sum-lbl">Saldo ({html.escape(formatar_mes_extenso(mes_sel))})</div>
+                    <div class="mb-sum-lbl">{html.escape(rotulo_saldo)} ({html.escape(formatar_mes_extenso(mes_sel))})</div>
                     <div class="mb-sum-val">{formatar_brl(saldo, ocultar_valores)}</div>
                 </div>
             </div>
@@ -1747,7 +1775,19 @@ if menu_ativo == "📊 Gráficos":
         unsafe_allow_html=True,
     )
 
-    df_desp = df_mes[df_mes["tipo"] == "Despesa"].copy()
+    if resgates_aplic_total > 0 or transf_saidas_total > 0:
+        status_filtro = (
+            "desconsiderados do resultado operacional acima"
+            if ocultar_nao_operacional
+            else "incluídos no saldo bruto acima (ative o filtro para isolar)"
+        )
+        st.info(
+            f"🏦 **Movimentações não operacionais ({status_filtro}):** "
+            f"Resgates de Aplicação / Cofrinho: **{formatar_brl(resgates_aplic_total, ocultar_valores)}** • "
+            f"Transferências / Aplicações (incl. B3): **{formatar_brl(transf_saidas_total, ocultar_valores)}**."
+        )
+
+    df_desp = df_mes_calc[df_mes_calc["tipo"] == "Despesa"].copy()
 
     if layout_celular:
         renderizar_bloco_grafico_mobills(
@@ -1777,7 +1817,7 @@ if menu_ativo == "📊 Gráficos":
 elif menu_ativo == "➕ Lançar":
     modo_entrada = seletor_pilulas(
         "Modo",
-        ["✍️ Lançamento Rápido", "📤 Importar OFX / PDF"],
+        ["✍️ Lançamento Rápido", "📤 Importar OFX / PDF / CSV"],
         "✍️ Lançamento Rápido",
         key="imp_modo_entrada",
     )
@@ -1879,14 +1919,14 @@ elif menu_ativo == "➕ Lançar":
         with st.container(border=True):
             st.markdown(
                 '<div class="mb-card-header"><span class="mb-card-title">📤 Importar Extrato ou Fatura</span>'
-                '<span class="mb-card-badge">OFX & PDF</span></div>',
+                '<span class="mb-card-badge">OFX, PDF & CSV</span></div>',
                 unsafe_allow_html=True,
             )
 
             col_i1, col_i2, col_i3 = st.columns([1.6, 1.4, 0.9])
             with col_i1:
                 nome_conta = st.text_input(
-                    "Nome da Conta ou Cartão",
+                    "Conta Padrão (se CSV não tiver Instituição)",
                     value="Itaú Personalité",
                     placeholder="Ex: Itaú Personalité, Nubank",
                     key="imp_nome_conta",
@@ -1896,7 +1936,7 @@ elif menu_ativo == "➕ Lançar":
             with col_i3:
                 ano_fatura = st.number_input("Ano (PDF)", min_value=2020, max_value=2035, value=datetime.now().year, key="imp_ano_fatura")
 
-            arquivo = st.file_uploader("Selecione o arquivo OFX ou PDF", type=["ofx", "pdf"], key="imp_file_uploader")
+            arquivo = st.file_uploader("Selecione o arquivo OFX, PDF ou CSV", type=["ofx", "pdf", "csv"], key="imp_file_uploader")
 
             if arquivo and nome_conta.strip():
                 if st.button("Processar Arquivo", type="primary", use_container_width=True, key="imp_processar_btn"):
@@ -1907,6 +1947,11 @@ elif menu_ativo == "➕ Lançar":
                     if ext == "ofx":
                         df_lido = parse_ofx(file_bytes, nome_conta.strip(), arquivo.name, titular_arquivo)
                         mime = "application/x-ofx"
+                    elif ext == "csv":
+                        df_lido = parse_csv_extrato(
+                            file_bytes, nome_conta.strip(), arquivo.name, int(ano_fatura), titular_arquivo
+                        )
+                        mime = "text/csv"
                     else:
                         df_lido = parse_pdf_fatura(
                             file_bytes, nome_conta.strip(), arquivo.name, int(ano_fatura), titular_arquivo
@@ -1915,7 +1960,7 @@ elif menu_ativo == "➕ Lançar":
 
                     if df_lido.empty:
                         prog.empty()
-                        st.warning("Não foi possível identificar lançamentos neste arquivo. Verifique o formato do PDF.")
+                        st.warning("Não foi possível identificar lançamentos neste arquivo. Verifique o formato do OFX, PDF ou CSV.")
                     else:
                         prog.progress(65, text="Classificando e verificando duplicidades...")
                         mes_principal = df_lido["mes_ref"].mode()[0]
@@ -2121,6 +2166,12 @@ elif menu_ativo == "🧾 Extrato":
                 inst_tx = mapa_inst_contas.get(conta_raw.strip().lower(), inferir_instituicao_por_nome(conta_raw))
                 logo_tx_uri, _ = gerar_logo_instituicao_uri(inst_tx)
                 cat_sub_safe = html.escape(f"{cat} › {sub}")
+                nat_fluxo = classificar_natureza_fluxo(r)
+                badge_fluxo_html = (
+                    f'<span class="mb-tag-user">🏦 {html.escape(nat_fluxo)}</span>'
+                    if nat_fluxo != "Operacional"
+                    else ""
+                )
                 eh_rec = r["tipo"] == "Receita"
                 sinal = "+" if eh_rec else "-"
                 cls_val = "rec" if eh_rec else "desp"
@@ -2133,6 +2184,7 @@ elif menu_ativo == "🧾 Extrato":
                     f'<div class="mb-tx-title">{desc_safe}</div>'
                     f'<div class="mb-tx-sub">'
                     f'<span class="mb-tag-cat">{cat_sub_safe}</span>'
+                    f'{badge_fluxo_html}'
                     f'<span class="mb-tag-user">👤 {tit_safe}</span>'
                     f'<span class="mb-tag-conta"><img src="{logo_tx_uri}" class="mb-bank-img-sm"/> {conta_safe}</span>'
                     f'</div>'
