@@ -12,6 +12,18 @@ from bancos import logo_banco
 class PainelCartoes(unittest.TestCase):
     abrir = test_interface.Interface.abrir
 
+    def test_ultimas_movimentacoes_so_contas_sem_logo_bb(self):
+        logo_banco.cache_clear()
+        self.addCleanup(logo_banco.cache_clear)
+        with patch('test_interface.lanc', return_value=lanc(conta='BB CC 123')):
+            with patch('bancos.Path.read_bytes', side_effect=FileNotFoundError()):
+                app = self.abrir()
+                app.segmented_control(key='home_origem_gastos').set_value('Só contas').run()
+        self.assertFalse(app.exception, str(app.exception))
+        texto = '\n'.join(m.value for m in app.markdown)
+        self.assertIn('mb-tx-card', texto)
+        self.assertIn('data:image/svg+xml;base64,', texto)
+
     def test_saudacao_converte_utc_para_sao_paulo(self):
         self.assertEqual(saudacao_local(datetime(2026, 11, 25, 14, tzinfo=timezone.utc)), 'Bom dia')
         self.assertEqual(saudacao_local(datetime(2026, 11, 25, 20, tzinfo=timezone.utc)), 'Boa tarde')

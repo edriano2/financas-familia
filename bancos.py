@@ -22,8 +22,14 @@ def instituicao(nome):
 def logo_banco(nome):
     banco = instituicao(nome)
     if banco == "Banco do Brasil":
-        return "data:image/png;base64," + base64.b64encode((Path(__file__).parent / "assets" / "bb.png").read_bytes()).decode()
-    if banco == "Itaú":
+        try:
+            imagem = (Path(__file__).parent / "assets" / "bb.png").read_bytes()
+        except OSError:
+            # A ausência do logo na publicação não deve interromper a consulta.
+            svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#F9DD16"/><text x="32" y="41" text-anchor="middle" font-family="Arial" font-size="25" font-weight="700" fill="#003399">BB</text></svg>'
+        else:
+            return "data:image/png;base64," + base64.b64encode(imagem).decode()
+    elif banco == "Itaú":
         svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#EC7000"/><rect x="7" y="7" width="50" height="50" rx="10" fill="#003399"/><text x="32" y="40" text-anchor="middle" font-family="Arial" font-size="20" font-weight="900" fill="white">itaú</text></svg>'
     else:
         cores = {"Nubank": "#820AD1", "Bradesco": "#CC092F", "Santander": "#EC0000", "Caixa": "#0066A8", "Inter": "#FF7A00"}
