@@ -3,6 +3,7 @@ import itertools
 from pathlib import Path
 from datetime import date, datetime, timedelta
 import html
+import textwrap
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -630,7 +631,7 @@ def renderizar_lista_rankeada_mobills(
             subtitulo = f"Membro • {qtd} lanç."
 
         linhas_html.append(
-            f"""
+            textwrap.dedent(f"""
             <div class="mb-rank-row">
                 <div class="mb-rank-left">
                     {avatar_html}
@@ -644,7 +645,7 @@ def renderizar_lista_rankeada_mobills(
                     <div class="mb-rank-pct">{formatar_pct_br(pct)}</div>
                 </div>
             </div>
-            """
+            """).strip()
         )
     linhas_html.append("</div>")
     st.markdown("".join(linhas_html), unsafe_allow_html=True)
