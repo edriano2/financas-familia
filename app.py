@@ -28,16 +28,14 @@ from parsers import (
     parse_csv_extrato,
     parse_pdf_fatura,
     classificar_natureza_fluxo,
-    eh_resgate_investimento,
-    eh_transferencia_movimentacao,
 )
 
 # ==============================================================================
-# CONFIGURAÇÃO DA PÁGINA & IDENTIDADE VISUAL (CELULAR + PC)
+# CONFIGURAÇÃO DA PÁGINA & IDENTIDADE VISUAL (ESTILO ITAÚ + CORES ROXAS)
 # ==============================================================================
 st.set_page_config(
     page_title="Finanças da Família",
-    page_icon="💜",
+    page_icon="💰",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -90,6 +88,22 @@ INSTITUICOES_SPECS = {
     "Mercado Pago": ("#009EE3", "#FFFFFF", "MP", 20),
     "Outro": ("#6D28D9", "#FFFFFF", "💳", 20),
 }
+
+
+def gerar_logo_app_svg(tamanho: int = 34) -> str:
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{tamanho}" height="{tamanho}" viewBox="0 0 64 64">'
+        f'<defs><linearGradient id="gApp" x1="0" y1="0" x2="1" y2="1">'
+        f'<stop offset="0%" stop-color="#8B5CF6"/><stop offset="100%" stop-color="#4C1D95"/>'
+        f'</linearGradient></defs>'
+        f'<rect width="64" height="64" rx="18" fill="url(#gApp)" stroke="rgba(255,255,255,0.35)" stroke-width="2"/>'
+        f'<path d="M16 42 L26 32 L34 38 L48 22" fill="none" stroke="#00E589" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'
+        f'<polyline points="39,22 48,22 48,31" fill="none" stroke="#00E589" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'
+        f'<circle cx="20" cy="21" r="4.5" fill="#FBBF24"/>'
+        f'</svg>'
+    )
+    b64 = base64.b64encode(svg.encode("utf-8")).decode("ascii")
+    return f"data:image/svg+xml;base64,{b64}"
 
 
 def gerar_logo_instituicao_uri(instituicao: str) -> tuple[str, str]:
@@ -289,15 +303,15 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
         }}
 
         .block-container {{
-            padding-top: 0.65rem !important;
-            padding-bottom: 4.5rem !important;
+            padding-top: 0.55rem !important;
+            padding-bottom: 5.8rem !important;
             padding-left: 1.1rem !important;
             padding-right: 1.1rem !important;
             max-width: 100% !important;
             width: 100% !important;
         }}
 
-        /* TERMÔMETRO FLUTUANTE DE ATUALIZAÇÃO EM TEMPO REAL */
+        /* TERMÔMETRO FLUTUANTE DE SINCRONIZAÇÃO EM TEMPO REAL */
         @keyframes mbThermoSlide {{
             0% {{ background-position: 0% 50%; }}
             100% {{ background-position: 200% 50%; }}
@@ -359,36 +373,33 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             flex: 0 0 auto !important;
         }}
 
-        /* CABEÇALHO UNIFICADO MOBILLS */
+        /* =====================================================================
+           CABEÇALHO LIMPO (ÍCONE DE FINANÇAS + NOME DO APP + CONTROLES)
+           ===================================================================== */
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-header-anchor) {{
-            background: linear-gradient(135deg, #4C1D95 0%, #6D28D9 60%, #7C3AED 100%) !important;
+            background: linear-gradient(135deg, #3B0764 0%, #6D28D9 60%, #7C3AED 100%) !important;
             border: none !important;
             border-radius: 18px !important;
             padding: 9px 12px !important;
             box-shadow: var(--shadow-hero) !important;
-            margin-bottom: 8px !important;
+            margin-bottom: 10px !important;
         }}
         .mb-header-brand {{
             display: flex;
             align-items: center;
-            gap: 9px;
+            gap: 10px;
             color: #FFFFFF !important;
             min-width: 0;
         }}
-        .mb-header-logo {{
+        .mb-header-app-icon {{
             width: 34px;
             height: 34px;
-            border-radius: 50%;
-            background: rgba(255, 255, 255, 0.18);
-            border: 1.5px solid rgba(255, 255, 255, 0.35);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1rem;
+            border-radius: 10px;
             flex-shrink: 0;
+            display: block;
         }}
         .mb-header-title {{
-            font-size: 0.96rem;
+            font-size: 0.98rem;
             font-weight: 800;
             color: #FFFFFF !important;
             line-height: 1.15;
@@ -397,8 +408,8 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             text-overflow: ellipsis;
         }}
         .mb-header-sub {{
-            font-size: 0.7rem;
-            color: rgba(255, 255, 255, 0.86) !important;
+            font-size: 0.71rem;
+            color: rgba(255, 255, 255, 0.85) !important;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -409,118 +420,339 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             border: 1px solid rgba(255, 255, 255, 0.28) !important;
             min-height: 34px !important;
             height: 34px !important;
-            padding: 0 9px !important;
+            padding: 0 8px !important;
             border-radius: 999px !important;
             font-size: 0.78rem !important;
             font-weight: 700 !important;
             white-space: nowrap !important;
         }}
 
-        /* BARRA DE MENUS PRINCIPAL (ANTES DO ONLINE 100%) */
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-main-menu-anchor) {{
-            background: var(--mobills-card) !important;
-            border: 1px solid var(--mobills-border) !important;
-            border-radius: 16px !important;
-            padding: 6px 8px !important;
-            margin-bottom: 8px !important;
-            box-shadow: var(--shadow-card) !important;
+        /* =====================================================================
+           TELA DE ACESSO ESTILO ITAÚ (MANTENDO NOSSAS CORES ROXAS)
+           ===================================================================== */
+        .itau-login-shell {{
+            background: linear-gradient(180deg, #160A2C 0%, #241047 68%, #2E135C 100%);
+            border-radius: 26px;
+            padding: 20px 18px 22px 18px;
+            color: #FFFFFF !important;
+            box-shadow: 0 14px 36px rgba(22, 10, 44, 0.45);
+            border: 1px solid rgba(167, 139, 250, 0.22);
+            margin-bottom: 10px;
         }}
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-main-menu-anchor) div[data-testid="stSegmentedControl"] > div {{
-            display: flex !important;
-            flex-direction: row !important;
-            flex-wrap: nowrap !important;
-            overflow-x: auto !important;
-            -webkit-overflow-scrolling: touch;
-            scrollbar-width: none;
-            gap: 6px !important;
-            padding-bottom: 2px;
-        }}
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-main-menu-anchor) div[data-testid="stSegmentedControl"] > div::-webkit-scrollbar {{
-            display: none;
-        }}
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-main-menu-anchor) div[data-testid="stSegmentedControl"] button {{
-            border-radius: 11px !important;
-            padding: 7px 12px !important;
-            font-size: 0.82rem !important;
-            border: none !important;
-            background: transparent !important;
-        }}
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-main-menu-anchor) div[data-testid="stSegmentedControl"] button[aria-checked="true"],
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-main-menu-anchor) div[data-testid="stSegmentedControl"] button[aria-selected="true"],
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-main-menu-anchor) div[data-testid="stSegmentedControl"] button[kind="segmented_controlActive"] {{
-            background: #6D28D9 !important;
+        .itau-login-shell * {{
             color: #FFFFFF !important;
         }}
-
-        /* TERMÔMETRO DE ATUALIZAÇÃO (ABAIXO DOS MENUS) */
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-thermo-anchor) {{
-            background: var(--mobills-card) !important;
-            border: 1px solid var(--mobills-border) !important;
-            border-radius: 14px !important;
-            padding: 7px 12px !important;
-            margin-bottom: 10px !important;
-            box-shadow: var(--shadow-card) !important;
-        }}
-        .mb-thermo-wrap {{
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            min-width: 0;
-        }}
-        .mb-thermo-top {{
+        .itau-login-topbar {{
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 6px;
-            font-size: 0.74rem;
+            margin-bottom: 18px;
         }}
-        .mb-thermo-label {{
-            font-weight: 700;
-            color: var(--mobills-text);
+        .itau-login-brand {{
             display: flex;
             align-items: center;
-            gap: 5px;
+            gap: 10px;
+            font-size: 0.96rem;
+            font-weight: 800;
+        }}
+        .itau-login-badge {{
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 999px;
+            padding: 4px 10px;
+            font-size: 0.72rem;
+            font-weight: 700;
+        }}
+        .itau-profile-pill {{
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 999px;
+            padding: 10px 16px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 26px;
+        }}
+        .itau-avatar-circle {{
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            background: #EDE9FE;
+            color: #4C1D95 !important;
+            font-weight: 800;
+            font-size: 1.02rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }}
+        .itau-slogan {{
+            font-size: 1.48rem;
+            font-weight: 800;
+            line-height: 1.22;
+            margin: 8px 4px 20px 4px;
+            letter-spacing: -0.02em;
+        }}
+        .itau-quick-tiles {{
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 8px;
+            text-align: center;
+        }}
+        .itau-qtile-box {{
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 16px;
+            height: 54px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3rem;
+            margin-bottom: 6px;
+        }}
+        .itau-qtile-lbl {{
+            font-size: 0.71rem;
+            font-weight: 600;
+            line-height: 1.2;
+            opacity: 0.92;
+        }}
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-access-bar-anchor) {{
+            background: #3B0764 !important;
+            border: 1px solid rgba(167, 139, 250, 0.28) !important;
+            border-radius: 20px !important;
+            padding: 12px 14px !important;
+            box-shadow: 0 10px 26px rgba(59, 7, 100, 0.35) !important;
+        }}
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-access-bar-anchor) label,
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-access-bar-anchor) p {{
+            color: #F3E8FF !important;
+        }}
+
+        /* =====================================================================
+           TELA INICIAL LIMPA ESTILO ITAÚ (OLÁ USUÁRIO + ATALHOS + RESUMO)
+           ===================================================================== */
+        .itau-home-greeting-card {{
+            background: linear-gradient(135deg, #241047 0%, #4C1D95 58%, #6D28D9 100%);
+            border-radius: 22px;
+            padding: 18px 18px 16px 18px;
+            color: #FFFFFF !important;
+            box-shadow: var(--shadow-hero);
+            margin-bottom: 12px;
+        }}
+        .itau-home-greeting-card * {{
+            color: #FFFFFF !important;
+        }}
+        .itau-home-top-row {{
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 12px;
+        }}
+        .itau-home-user-row {{
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            min-width: 0;
+        }}
+        .itau-home-avatar {{
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.18);
+            border: 1.5px solid rgba(255, 255, 255, 0.35);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 0.96rem;
+            flex-shrink: 0;
+        }}
+        .itau-home-hello {{
+            font-size: 1.18rem;
+            font-weight: 800;
+            line-height: 1.2;
+        }}
+        .itau-home-meta {{
+            font-size: 0.76rem;
+            opacity: 0.88;
+            margin-top: 2px;
+        }}
+        .itau-home-status-pill {{
+            background: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            border-radius: 999px;
+            padding: 4px 10px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }}
+        .itau-home-balance-row {{
+            background: rgba(0, 0, 0, 0.18);
+            border-radius: 15px;
+            padding: 11px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }}
+        .itau-home-bal-lbl {{
+            font-size: 0.74rem;
+            opacity: 0.86;
+        }}
+        .itau-home-bal-val {{
+            font-size: 1.26rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+        }}
+
+        /* FILEIRA DE ÍCONES DE ATALHO ESTILO ITAÚ ABAIXO DO OLÁ USUÁRIO */
+        div[data-testid="stHorizontalBlock"]:has(.itau-shortcut-row-anchor) {{
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            gap: 8px !important;
+            margin-bottom: 12px !important;
+        }}
+        div[data-testid="stHorizontalBlock"]:has(.itau-shortcut-row-anchor) > div[data-testid="stColumn"] {{
+            flex: 1 1 0 !important;
+            width: 25% !important;
+            min-width: 0 !important;
+        }}
+        div[data-testid="stHorizontalBlock"]:has(.itau-shortcut-row-anchor) div.stButton > button {{
+            background: var(--mobills-card) !important;
+            color: var(--mobills-text) !important;
+            border: 1px solid var(--mobills-border) !important;
+            border-radius: 16px !important;
+            min-height: 64px !important;
+            height: 64px !important;
+            padding: 6px 4px !important;
+            font-size: 0.74rem !important;
+            font-weight: 700 !important;
+            line-height: 1.25 !important;
+            white-space: pre-line !important;
+            box-shadow: var(--shadow-card) !important;
+        }}
+
+        .mb-health-banner {{
+            border-radius: 16px;
+            padding: 12px 14px;
+            margin-bottom: 12px;
+            border: 1px solid var(--mobills-border);
+            background: var(--mobills-card);
+            box-shadow: var(--shadow-card);
+            display: flex;
+            align-items: flex-start;
+            gap: 11px;
+        }}
+        .mb-health-icon {{
+            width: 36px;
+            height: 36px;
+            border-radius: 11px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.15rem;
+            flex-shrink: 0;
+        }}
+        .mb-health-title {{
+            font-size: 0.87rem;
+            font-weight: 800;
+            color: var(--mobills-text);
+            margin-bottom: 2px;
+        }}
+        .mb-health-desc {{
+            font-size: 0.78rem;
+            color: var(--mobills-text-sec);
+            line-height: 1.38;
+        }}
+
+        .mb-kpi-grid-4 {{
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 9px;
+            margin-bottom: 12px;
+        }}
+        .mb-kpi-box {{
+            background: var(--mobills-card);
+            border: 1px solid var(--mobills-border);
+            border-radius: 16px;
+            padding: 12px 13px;
+            box-shadow: var(--shadow-card);
+            min-width: 0;
+        }}
+        .mb-kpi-top {{
+            font-size: 0.74rem;
+            font-weight: 700;
+            color: var(--mobills-text-sec);
+            margin-bottom: 5px;
+        }}
+        .mb-kpi-num {{
+            font-size: clamp(0.98rem, 2.1vw, 1.2rem);
+            font-weight: 800;
+            color: var(--mobills-text);
+            font-variant-numeric: tabular-nums;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }}
-        .mb-thermo-dot {{
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: #00B86B;
-            display: inline-block;
-            flex-shrink: 0;
-        }}
-        .mb-thermo-time {{
+        .mb-kpi-foot {{
+            font-size: 0.71rem;
             color: var(--mobills-text-sec);
-            font-weight: 600;
-            font-variant-numeric: tabular-nums;
-            white-space: nowrap;
-            flex-shrink: 0;
+            margin-top: 4px;
         }}
-        .mb-thermo-bar-bg {{
-            width: 100%;
-            height: 6px;
-            border-radius: 999px;
-            background: var(--mobills-track-bg);
-            overflow: hidden;
-        }}
-        .mb-thermo-bar-fill {{
-            height: 100%;
-            border-radius: 999px;
-            background: linear-gradient(90deg, #00B86B 0%, #7C3AED 100%);
-        }}
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-thermo-anchor) div.stButton > button {{
-            min-height: 32px !important;
-            height: 32px !important;
-            padding: 0 10px !important;
-            border-radius: 999px !important;
-            font-size: 0.76rem !important;
-            background: var(--mobills-pill-soft) !important;
-            color: var(--mobills-pill-soft-txt) !important;
+
+        /* =====================================================================
+           BARRA DE NAVEGAÇÃO INFERIOR FIXA ESTILO ITAÚ (INÍCIO, EXTRATO, LANÇAR, GRÁFICOS, MAIS)
+           ===================================================================== */
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) {{
+            position: fixed !important;
+            bottom: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            width: 100% !important;
+            z-index: 99990 !important;
+            background: var(--mobills-card) !important;
             border: none !important;
-            white-space: nowrap !important;
+            border-top: 1px solid var(--mobills-border) !important;
+            border-radius: 0 !important;
+            padding: 6px 8px calc(6px + env(safe-area-inset-bottom)) 8px !important;
+            margin: 0 !important;
+            box-shadow: 0 -6px 22px rgba(15, 23, 42, 0.09) !important;
+        }}
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) div[data-testid="stHorizontalBlock"] {{
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            align-items: center !important;
+            gap: 4px !important;
+            max-width: 820px;
+            margin: 0 auto !important;
+        }}
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {{
+            flex: 1 1 0 !important;
+            width: 20% !important;
+            min-width: 0 !important;
+        }}
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) div.stButton > button {{
+            background: transparent !important;
+            color: var(--mobills-text-sec) !important;
+            border: none !important;
+            border-radius: 13px !important;
+            min-height: 48px !important;
+            height: 48px !important;
+            padding: 3px 2px !important;
+            font-size: 0.72rem !important;
+            font-weight: 700 !important;
+            line-height: 1.22 !important;
+            white-space: pre-line !important;
+            box-shadow: none !important;
+        }}
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) div.stButton > button[kind="primary"] {{
+            background: #6D28D9 !important;
+            color: #FFFFFF !important;
+            box-shadow: 0 4px 12px rgba(109, 40, 217, 0.32) !important;
         }}
 
         /* PÍLULAS DE FILTRO FÁCIL */
@@ -565,7 +797,7 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             flex-wrap: nowrap !important;
             align-items: center !important;
             justify-content: space-between !important;
-            margin: 8px 0 6px 0 !important;
+            margin: 6px 0 8px 0 !important;
         }}
         div[data-testid="stHorizontalBlock"]:has(.mb-month-nav) > div[data-testid="stColumn"] {{
             width: auto !important;
@@ -590,7 +822,7 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 0.96rem;
+            font-size: 0.94rem;
             font-weight: 800;
             color: var(--mobills-text);
             white-space: nowrap;
@@ -614,7 +846,7 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             flex-shrink: 0;
         }}
 
-        /* LISTA RANKEADA MOBILLS */
+        /* LISTA RANKEADA */
         .mb-rank-list {{ margin-top: 4px; }}
         .mb-rank-row {{
             display: flex;
@@ -671,118 +903,6 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             font-size: 0.74rem;
             font-weight: 600;
             color: var(--mobills-text-sec);
-        }}
-
-        /* TELA INICIAL DE BOAS-VINDAS (UX SENIOR OVERVIEW) */
-        .mb-welcome-hero {{
-            background: linear-gradient(135deg, #3B0764 0%, #6D28D9 58%, #8B5CF6 100%);
-            border-radius: 20px;
-            padding: 18px 20px;
-            color: #FFFFFF !important;
-            box-shadow: var(--shadow-hero);
-            margin-bottom: 12px;
-        }}
-        .mb-welcome-hero * {{
-            color: #FFFFFF !important;
-        }}
-        .mb-welcome-greet {{
-            font-size: 1.24rem;
-            font-weight: 800;
-            line-height: 1.25;
-            margin-bottom: 4px;
-        }}
-        .mb-welcome-sub {{
-            font-size: 0.84rem;
-            opacity: 0.92;
-            line-height: 1.4;
-        }}
-        .mb-welcome-pill {{
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            background: rgba(255, 255, 255, 0.16);
-            border: 1px solid rgba(255, 255, 255, 0.28);
-            border-radius: 999px;
-            padding: 4px 11px;
-            font-size: 0.74rem;
-            font-weight: 700;
-            margin-top: 10px;
-            margin-right: 6px;
-        }}
-        .mb-health-banner {{
-            border-radius: 15px;
-            padding: 12px 15px;
-            margin-bottom: 12px;
-            border: 1px solid var(--mobills-border);
-            background: var(--mobills-card);
-            box-shadow: var(--shadow-card);
-            display: flex;
-            align-items: flex-start;
-            gap: 11px;
-        }}
-        .mb-health-icon {{
-            width: 36px;
-            height: 36px;
-            border-radius: 11px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.15rem;
-            flex-shrink: 0;
-        }}
-        .mb-health-title {{
-            font-size: 0.88rem;
-            font-weight: 800;
-            color: var(--mobills-text);
-            margin-bottom: 2px;
-        }}
-        .mb-health-desc {{
-            font-size: 0.79rem;
-            color: var(--mobills-text-sec);
-            line-height: 1.38;
-        }}
-        .mb-kpi-grid-4 {{
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 9px;
-            margin-bottom: 12px;
-        }}
-        .mb-kpi-box {{
-            background: var(--mobills-card);
-            border: 1px solid var(--mobills-border);
-            border-radius: 16px;
-            padding: 12px 14px;
-            box-shadow: var(--shadow-card);
-            min-width: 0;
-        }}
-        .mb-kpi-top {{
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 6px;
-            font-size: 0.75rem;
-            font-weight: 700;
-            color: var(--mobills-text-sec);
-        }}
-        .mb-kpi-num {{
-            font-size: clamp(1.0rem, 2.1vw, 1.24rem);
-            font-weight: 800;
-            color: var(--mobills-text);
-            font-variant-numeric: tabular-nums;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }}
-        .mb-kpi-foot {{
-            font-size: 0.72rem;
-            color: var(--mobills-text-sec);
-            margin-top: 4px;
-        }}
-        @media (max-width: 768px) {{
-            .mb-kpi-grid-4 {{
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-                gap: 8px;
-            }}
         }}
 
         /* RESUMO SALDO / RECEITAS / DESPESAS */
@@ -953,18 +1073,6 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
         .mb-tx-val.rec {{ color: var(--mobills-green) !important; }}
         .mb-tx-val.desp {{ color: var(--mobills-red) !important; }}
 
-        /* TELA DE LOGIN */
-        .mobills-login-card {{
-            background: linear-gradient(135deg, #3B0764 0%, #6D28D9 60%, #8B5CF6 100%);
-            color: #FFFFFF !important;
-            padding: 26px 20px;
-            border-radius: 22px;
-            text-align: center;
-            box-shadow: var(--shadow-hero);
-            margin-bottom: 12px;
-        }}
-        .mobills-login-card * {{ color: #FFFFFF !important; }}
-
         .mb-readonly-role-box {{
             background: var(--mobills-pill-soft);
             color: var(--mobills-pill-soft-txt);
@@ -988,11 +1096,11 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             color: #FFFFFF !important;
         }}
 
-        /* CELULAR (<= 768px): EMPILHA COLUNAS 100% LARGURA */
+        /* CELULAR (<= 768px) */
         @media (max-width: 768px) {{
             .block-container {{
                 padding-top: 0.45rem !important;
-                padding-bottom: 5rem !important;
+                padding-bottom: 5.8rem !important;
                 padding-left: 0.6rem !important;
                 padding-right: 0.6rem !important;
             }}
@@ -1000,11 +1108,6 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
                 display: none !important;
             }}
             .mb-header-title {{
-                font-size: 0.88rem !important;
-            }}
-            .mb-header-logo {{
-                width: 30px !important;
-                height: 30px !important;
                 font-size: 0.9rem !important;
             }}
             div[data-testid="stVerticalBlockBorderWrapper"]:has(.mb-header-anchor) div.stButton > button {{
@@ -1013,12 +1116,12 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
                 min-height: 32px !important;
                 font-size: 0.74rem !important;
             }}
-            div[data-testid="stHorizontalBlock"]:not(:has(.mb-inline-row)):not(:has(.mb-month-nav)) {{
+            div[data-testid="stHorizontalBlock"]:not(:has(.mb-inline-row)):not(:has(.mb-month-nav)):not(:has(.itau-shortcut-row-anchor)) {{
                 flex-direction: column !important;
                 flex-wrap: wrap !important;
                 gap: 8px !important;
             }}
-            div[data-testid="stHorizontalBlock"]:not(:has(.mb-inline-row)):not(:has(.mb-month-nav)) > div[data-testid="stColumn"] {{
+            div[data-testid="stHorizontalBlock"]:not(:has(.mb-inline-row)):not(:has(.mb-month-nav)):not(:has(.itau-shortcut-row-anchor)) > div[data-testid="stColumn"] {{
                 width: 100% !important;
                 flex: 1 1 100% !important;
                 min-width: 100% !important;
@@ -1033,10 +1136,14 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             .mb-sum-card {{
                 padding: 9px 11px;
             }}
+            .mb-kpi-grid-4 {{
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+            }}
         }}
         </style>
         <div id="mb-live-sync-toast">
-            <span>⏳ Atualizando informações...</span>
+            <span>⏳ Sincronizando dados...</span>
             <div class="mb-live-thermo-pill"><div class="mb-live-thermo-fill"></div></div>
         </div>
         """,
@@ -1077,6 +1184,24 @@ def formatar_data_grupo_mobills(data_str: str) -> str:
         return data_str
 
 
+def obter_iniciais_nome(nome: str) -> str:
+    partes = [p for p in str(nome or "").strip().split() if p]
+    if not partes:
+        return "FF"
+    if len(partes) == 1:
+        return partes[0][:2].upper()
+    return (partes[0][0] + partes[-1][0]).upper()
+
+
+def obter_saudacao_horario() -> str:
+    hora = datetime.now().hour
+    if 5 <= hora < 12:
+        return "Bom dia"
+    if 12 <= hora < 18:
+        return "Boa tarde"
+    return "Boa noite"
+
+
 def verificar_acesso() -> bool:
     if st.session_state.get("autenticado"):
         return True
@@ -1091,16 +1216,61 @@ def verificar_acesso() -> bool:
         return False
 
     pin_correto = str(st.secrets.get("app_config", {}).get("family_pin", "")).strip()
+    logo_app_uri = gerar_logo_app_svg(40)
 
-    _, col_centro, _ = st.columns([1, 1.35, 1])
+    usuarios_ativos = df_usuarios[df_usuarios["ativo"].str.lower() == "sim"].copy() if not df_usuarios.empty else pd.DataFrame()
+    lista_logins_ativos = usuarios_ativos["usuario"].tolist() if not usuarios_ativos.empty else []
+
+    if "login_usr_selecionado" not in st.session_state or st.session_state["login_usr_selecionado"] not in lista_logins_ativos:
+        st.session_state["login_usr_selecionado"] = lista_logins_ativos[0] if lista_logins_ativos else ""
+
+    usr_foco = st.session_state["login_usr_selecionado"]
+    nome_foco = "Família"
+    perfil_foco = "Conta Familiar"
+    if usr_foco and not usuarios_ativos.empty:
+        row_f = usuarios_ativos[usuarios_ativos["usuario"] == usr_foco].iloc[0]
+        nome_foco = str(row_f["nome_exibicao"]).strip()
+        perfil_foco = str(row_f["perfil"]).strip()
+
+    iniciais_foco = obter_iniciais_nome(nome_foco)
+
+    _, col_centro, _ = st.columns([1, 1.32, 1])
     with col_centro:
         st.markdown(
-            """
-            <div class="mobills-login-card">
-                <div style="font-size: 2.2rem; margin-bottom: 6px;">💜</div>
-                <div style="font-size: 1.35rem; font-weight: 800;">Finanças da Família</div>
-                <div style="font-size: 0.82rem; opacity: 0.88; margin-top: 4px;">
-                    Controle de Acesso & Perfis • Celular & PC
+            f"""
+            <div class="itau-login-shell">
+                <div class="itau-login-topbar">
+                    <div class="itau-login-brand">
+                        <img src="{logo_app_uri}" style="width:32px; height:32px; border-radius:9px;" alt="Logo"/>
+                        <span>Finanças da Família</span>
+                    </div>
+                    <span class="itau-login-badge">🔒 Acesso Seguro</span>
+                </div>
+                <div class="itau-profile-pill">
+                    <div class="itau-avatar-circle">{html.escape(iniciais_foco)}</div>
+                    <div style="min-width:0;">
+                        <div style="font-size:1.02rem; font-weight:800; line-height:1.2;">{html.escape(nome_foco)}</div>
+                        <div style="font-size:0.75rem; opacity:0.82;">Perfil: {html.escape(perfil_foco)} • Planilha Nuvem</div>
+                    </div>
+                </div>
+                <div class="itau-slogan">Finanças,<br>feitas em família</div>
+                <div class="itau-quick-tiles">
+                    <div>
+                        <div class="itau-qtile-box">➕</div>
+                        <div class="itau-qtile-lbl">Novo<br>lançamento</div>
+                    </div>
+                    <div>
+                        <div class="itau-qtile-box">🧾</div>
+                        <div class="itau-qtile-lbl">Extrato<br>mensal</div>
+                    </div>
+                    <div>
+                        <div class="itau-qtile-box">💳</div>
+                        <div class="itau-qtile-lbl">Cartões e<br>faturas</div>
+                    </div>
+                    <div>
+                        <div class="itau-qtile-box">📊</div>
+                        <div class="itau-qtile-lbl">Gráficos e<br>metas</div>
+                    </div>
                 </div>
             </div>
             """,
@@ -1108,27 +1278,46 @@ def verificar_acesso() -> bool:
         )
 
         modo_login = seletor_pilulas(
-            "Acesso",
-            ["🔐 Entrar", "📝 Cadastrar Usuário"],
-            "🔐 Entrar",
+            "Modo de Acesso",
+            ["🔐 Acessar Conta", "🔄 Trocar Conta / Cadastrar"],
+            "🔐 Acessar Conta",
             key="login_modo_sel",
         )
 
         with st.container(border=True):
+            st.markdown('<span class="itau-access-bar-anchor"></span>', unsafe_allow_html=True)
             if modo_login.startswith("🔐"):
-                usr_in = st.text_input(
-                    "Usuário",
-                    placeholder="Ex: edriano",
-                    key="login_usr_input",
-                )
+                if len(lista_logins_ativos) > 1:
+                    mapa_nomes_u = {
+                        r["usuario"]: f"{r['nome_exibicao']} ({r['perfil']})"
+                        for _, r in usuarios_ativos.iterrows()
+                    }
+                    usr_escolhido = st.selectbox(
+                        "Conta",
+                        options=lista_logins_ativos,
+                        index=lista_logins_ativos.index(usr_foco) if usr_foco in lista_logins_ativos else 0,
+                        format_func=lambda k: mapa_nomes_u.get(k, k),
+                        key="login_sel_conta_rapida",
+                    )
+                    if usr_escolhido != st.session_state["login_usr_selecionado"]:
+                        st.session_state["login_usr_selecionado"] = usr_escolhido
+                        st.rerun()
+                else:
+                    usr_escolhido = st.text_input(
+                        "Usuário",
+                        value=usr_foco,
+                        placeholder="Ex: edriano",
+                        key="login_usr_input",
+                    )
+
                 senha_in = st.text_input(
-                    "Senha",
+                    "Senha de Acesso",
                     type="password",
-                    placeholder="Digite sua senha",
+                    placeholder="Digite sua senha para acessar",
                     key="login_pwd_input",
                 )
-                if st.button("Entrar no App", type="primary", use_container_width=True, key="login_entrar_btn"):
-                    usr_clean = usr_in.strip().lower()
+                if st.button("🏠 Acessar ›", type="primary", use_container_width=True, key="login_entrar_btn"):
+                    usr_clean = str(usr_escolhido or "").strip().lower()
                     senha_clean = senha_in.strip()
 
                     if usr_clean:
@@ -1156,18 +1345,18 @@ def verificar_acesso() -> bool:
                     else:
                         st.error("Informe seu usuário e senha válidos.")
             else:
-                st.markdown("**Criar Nova Conta (Acesso Visualizador)**")
+                st.markdown("**Criar Nova Conta (Perfil Visualizador)**")
                 novo_nome = st.text_input("Nome de Exibição", placeholder="Ex: Luciane", key="reg_nome_in")
                 novo_usr = st.text_input("Usuário (login sem espaços)", placeholder="Ex: luciane", key="reg_usr_in")
                 nova_senha = st.text_input("Senha", type="password", placeholder="Mínimo 4 caracteres", key="reg_pwd_in")
                 conf_senha = st.text_input("Confirmar Senha", type="password", placeholder="Repita a senha", key="reg_pwd2_in")
 
                 st.markdown(
-                    '<div class="mb-readonly-role-box">👁️ Perfil de Acesso: Visualizador (somente consulta; o Administrador pode alterar depois)</div>',
+                    '<div class="mb-readonly-role-box">👁️ Perfil inicial: Visualizador (somente consulta; o Administrador pode alterar depois)</div>',
                     unsafe_allow_html=True,
                 )
 
-                if st.button("Criar Conta Visualizador e Entrar", type="primary", use_container_width=True, key="reg_criar_btn"):
+                if st.button("Criar Conta e Acessar ›", type="primary", use_container_width=True, key="reg_criar_btn"):
                     u_clean = novo_usr.strip().lower().replace(" ", "")
                     if not novo_nome.strip() or not u_clean:
                         st.warning("Preencha seu nome e usuário.")
@@ -1191,7 +1380,6 @@ def verificar_acesso() -> bool:
                         st.session_state["usuario_logado"] = u_clean
                         st.session_state["nome_usuario_logado"] = novo_nome.strip()
                         st.session_state["perfil_usuario_logado"] = "Visualizador"
-                        st.success("Conta Visualizador criada com sucesso!")
                         st.rerun()
     return False
 
@@ -1237,15 +1425,16 @@ def aplicar_tema_plotly_sem_animacao(fig, dark_mode: bool = False, altura: int =
 
 
 def renderizar_cabecalho_unificado(qtd_lanc: int, nome_usr: str, perfil_usr: str):
+    logo_app_uri = gerar_logo_app_svg(34)
     with st.container(border=True):
         st.markdown('<span class="mb-header-anchor"></span>', unsafe_allow_html=True)
-        c_brand, c_layout, c_eye, c_dark, c_exit = st.columns([4, 0.65, 0.6, 0.6, 0.95])
+        c_brand, c_sync, c_layout, c_eye, c_dark, c_exit = st.columns([3.8, 0.6, 0.6, 0.6, 0.6, 0.95])
         with c_brand:
             st.markdown(
                 f"""
                 <span class="mb-inline-row"></span>
                 <div class="mb-header-brand">
-                    <div class="mb-header-logo">💜</div>
+                    <img src="{logo_app_uri}" class="mb-header-app-icon" alt="Finanças da Família"/>
                     <div style="min-width:0;">
                         <div class="mb-header-title">Finanças da Família</div>
                         <div class="mb-header-sub">👤 {html.escape(nome_usr)} ({html.escape(perfil_usr)}) • {qtd_lanc} lanç.</div>
@@ -1254,6 +1443,11 @@ def renderizar_cabecalho_unificado(qtd_lanc: int, nome_usr: str, perfil_usr: str
                 """,
                 unsafe_allow_html=True,
             )
+        with c_sync:
+            if st.button("🔄", key="hdr_btn_sync", help="Sincronizar dados com a planilha"):
+                st.cache_data.clear()
+                st.toast("Dados sincronizados com sucesso!", icon="✅")
+                st.rerun()
         with c_layout:
             eh_celular = st.session_state.get("layout_celular", True)
             icone_tela = "🖥️" if eh_celular else "📱"
@@ -1280,92 +1474,91 @@ def renderizar_cabecalho_unificado(qtd_lanc: int, nome_usr: str, perfil_usr: str
                 st.rerun()
 
 
-def renderizar_barra_menus(perfil_usr: str) -> str:
+def renderizar_barra_rodape_itau(perfil_usr: str) -> str:
     p_norm = str(perfil_usr or "").strip().lower()
-    if p_norm in ("administrador", "admin"):
-        opcoes_menu = [
-            "🏠 Início",
-            "📊 Gráficos",
-            "➕ Lançar",
-            "🧾 Extrato",
-            "💳 Cartões",
-            "🎯 Metas",
-            "🏷️ Categorias",
-            "🔀 De-Para",
-            "👨‍👩‍👧 Membros",
-            "👥 Usuários",
-        ]
-    elif p_norm in ("membro", "editor", "usuário", "usuario"):
-        opcoes_menu = [
-            "🏠 Início",
-            "📊 Gráficos",
-            "➕ Lançar",
-            "🧾 Extrato",
-            "💳 Cartões",
-            "🎯 Metas",
-            "🏷️ Categorias",
-            "🔀 De-Para",
-            "👨‍👩‍👧 Membros",
-            "🔑 Senha",
-        ]
-    else:
-        opcoes_menu = [
-            "🏠 Início",
-            "📊 Gráficos",
-            "🧾 Extrato",
-            "💳 Cartões",
-            "🎯 Metas",
-            "🏷️ Categorias",
-            "🔀 De-Para",
-            "👨‍👩‍👧 Membros",
-            "🔑 Senha",
-        ]
+    eh_visualizador = p_norm not in ("administrador", "admin", "membro", "editor", "usuário", "usuario")
 
-    if "menu_principal_ativo" not in st.session_state or st.session_state["menu_principal_ativo"] not in opcoes_menu:
-        st.session_state["menu_principal_ativo"] = opcoes_menu[0]
+    telas_validas = {
+        "🏠 Início",
+        "🧾 Extrato",
+        "➕ Lançar",
+        "📊 Gráficos",
+        "💳 Cartões",
+        "🎯 Metas",
+        "🏷️ Categorias",
+        "🔀 De-Para",
+        "👨‍👩‍👧 Membros",
+        "👥 Usuários",
+        "🔑 Senha",
+        "☰ Mais",
+    }
+
+    if "menu_principal_ativo" not in st.session_state or st.session_state["menu_principal_ativo"] not in telas_validas:
+        st.session_state["menu_principal_ativo"] = "🏠 Início"
+
+    ativo = st.session_state["menu_principal_ativo"]
+    grupo_mais = {"☰ Mais", "💳 Cartões", "🎯 Metas", "🏷️ Categorias", "🔀 De-Para", "👨‍👩‍👧 Membros", "👥 Usuários", "🔑 Senha"}
 
     with st.container(border=True):
-        st.markdown('<span class="mb-main-menu-anchor"></span>', unsafe_allow_html=True)
-        menu_sel = seletor_pilulas(
-            "Menu Principal",
-            opcoes_menu,
-            st.session_state["menu_principal_ativo"],
-            key="menu_principal_pilulas",
-        )
-        st.session_state["menu_principal_ativo"] = menu_sel
-    return menu_sel
-
-
-def renderizar_termometro_atualizacao(hora_sync: str, pct_classificado: float):
-    feedback = st.session_state.pop("feedback_operacao", "")
-    status_texto = feedback if feedback else f"Online • {pct_classificado:.0f}% classificados"
-    with st.container(border=True):
-        st.markdown('<span class="mb-thermo-anchor"></span>', unsafe_allow_html=True)
-        c_info, c_btn = st.columns([4.5, 1.05])
-        with c_info:
-            st.markdown(
-                f"""
-                <span class="mb-inline-row"></span>
-                <div class="mb-thermo-wrap">
-                    <div class="mb-thermo-top">
-                        <span class="mb-thermo-label">
-                            <span class="mb-thermo-dot"></span>
-                            {html.escape(status_texto)}
-                        </span>
-                        <span class="mb-thermo-time">{html.escape(hora_sync)}</span>
-                    </div>
-                    <div class="mb-thermo-bar-bg">
-                        <div class="mb-thermo-bar-fill" style="width: 100%;"></div>
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-        with c_btn:
-            if st.button("🔄 Atualizar", key="thermo_btn_sync"):
-                st.cache_data.clear()
-                st.session_state["feedback_operacao"] = "Dados sincronizados com sucesso!"
+        st.markdown('<span class="itau-bottom-nav-anchor"></span>', unsafe_allow_html=True)
+        b1, b2, b3, b4, b5 = st.columns(5)
+        with b1:
+            if st.button(
+                "🏠\nInício",
+                type="primary" if ativo == "🏠 Início" else "secondary",
+                use_container_width=True,
+                key="nav_bot_inicio",
+            ):
+                st.session_state["menu_principal_ativo"] = "🏠 Início"
                 st.rerun()
+        with b2:
+            if st.button(
+                "🧾\nExtrato",
+                type="primary" if ativo == "🧾 Extrato" else "secondary",
+                use_container_width=True,
+                key="nav_bot_extrato",
+            ):
+                st.session_state["menu_principal_ativo"] = "🧾 Extrato"
+                st.rerun()
+        with b3:
+            if eh_visualizador:
+                if st.button(
+                    "💳\nCartões",
+                    type="primary" if ativo == "💳 Cartões" else "secondary",
+                    use_container_width=True,
+                    key="nav_bot_cartoes_v",
+                ):
+                    st.session_state["menu_principal_ativo"] = "💳 Cartões"
+                    st.rerun()
+            else:
+                if st.button(
+                    "➕\nLançar",
+                    type="primary" if ativo == "➕ Lançar" else "secondary",
+                    use_container_width=True,
+                    key="nav_bot_lancar",
+                ):
+                    st.session_state["menu_principal_ativo"] = "➕ Lançar"
+                    st.rerun()
+        with b4:
+            if st.button(
+                "📊\nGráficos",
+                type="primary" if ativo == "📊 Gráficos" else "secondary",
+                use_container_width=True,
+                key="nav_bot_graficos",
+            ):
+                st.session_state["menu_principal_ativo"] = "📊 Gráficos"
+                st.rerun()
+        with b5:
+            if st.button(
+                "☰\nMais",
+                type="primary" if ativo in grupo_mais else "secondary",
+                use_container_width=True,
+                key="nav_bot_mais",
+            ):
+                st.session_state["menu_principal_ativo"] = "☰ Mais"
+                st.rerun()
+
+    return st.session_state["menu_principal_ativo"]
 
 
 def renderizar_lista_rankeada_mobills(
@@ -1428,7 +1621,7 @@ def renderizar_cartoes_credito_mobills(
     ocultar: bool,
 ):
     if df_cartoes.empty:
-        st.caption("Cadastre os cartões da família na aba **⚙️ Cartões** para acompanhar limite e fechamento.")
+        st.caption("Cadastre os cartões da família em **☰ Mais › Cartões** para acompanhar limite e fechamento.")
         return
 
     df_c = df_cartoes.copy()
@@ -1732,276 +1925,6 @@ def renderizar_secao_cartoes(
 ):
     with st.container(border=True):
         st.markdown(
-            '<div class="mb-card-header"><span class="mb-card-title">💳 Cartões de Crédito (Instituição, Limite e Exclusão)</span>'
-            '<span class="mb-card-badge">Faturas</span></div>',
-            unsafe_allow_html=True,
-        )
-
-        if not df_cartoes.empty:
-            for idx_c, rc in df_cartoes.iterrows():
-                nome_c = str(rc["cartao"]).strip()
-                inst_c = str(rc.get("instituicao", "") or "").strip() or inferir_instituicao_por_nome(nome_c)
-                logo_c_uri, _ = gerar_logo_instituicao_uri(inst_c)
-                tit_c = str(rc["titular"]).strip()
-                lim_c = float(rc["limite_total"])
-                fech_c = int(rc["dia_fechamento"])
-                venc_c = int(rc["dia_vencimento"])
-
-                if somente_leitura:
-                    st.markdown(
-                        f"""
-                        <div style="display:flex; align-items:center; gap:10px; padding:6px 0; border-bottom:1px solid var(--mobills-row-line);">
-                            <img src="{logo_c_uri}" class="mb-bank-img" alt="{html.escape(inst_c)}"/>
-                            <div style="min-width:0;">
-                                <div class="mb-cc-name">{html.escape(nome_c)} • <span style="font-weight:600; opacity:0.8;">{html.escape(inst_c)}</span></div>
-                                <div class="mb-cc-dates">👤 {html.escape(tit_c)} • Limite: {formatar_brl(lim_c, ocultar_valores)} • Fecha {fech_c:02d} / Vence {venc_c:02d}</div>
-                            </div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-                else:
-                    c_card_info, c_card_del = st.columns([4.2, 1.1])
-                    with c_card_info:
-                        st.markdown(
-                            f"""
-                            <span class="mb-inline-row"></span>
-                            <div style="display:flex; align-items:center; gap:10px; padding:4px 0;">
-                                <img src="{logo_c_uri}" class="mb-bank-img" alt="{html.escape(inst_c)}"/>
-                                <div style="min-width:0;">
-                                    <div class="mb-cc-name">{html.escape(nome_c)} • <span style="font-weight:600; opacity:0.8;">{html.escape(inst_c)}</span></div>
-                                    <div class="mb-cc-dates">👤 {html.escape(tit_c)} • Limite: {formatar_brl(lim_c, ocultar_valores)} • Fecha {fech_c:02d} / Vence {venc_c:02d}</div>
-                                </div>
-                            </div>
-                            """,
-                            unsafe_allow_html=True,
-                        )
-                    with c_card_del:
-                        if st.button("🗑️ Excluir", key=f"del_cartao_btn_{idx_c}", help=f"Excluir {nome_c}"):
-                            prog = st.progress(50, text=f"Removendo {nome_c}...")
-                            df_cartoes_rest = df_cartoes.drop(index=idx_c).reset_index(drop=True)
-                            salvar_cartoes_tabela(df_cartoes_rest)
-                            prog.progress(100, text="Cartão removido!")
-                            st.session_state["feedback_operacao"] = f"Cartão '{nome_c}' excluído!"
-                            st.rerun()
-
-        if somente_leitura:
-            st.caption("Seu perfil está em modo Visualizador. Peça ao Administrador para adicionar ou editar cartões.")
-            return
-
-        with st.expander("➕ Adicionar ou Atualizar Cartão de Crédito", expanded=df_cartoes.empty):
-            cc1, cc2 = st.columns([1.4, 1])
-            with cc1:
-                novo_cartao_nome = st.text_input(
-                    "Nome do Cartão / Conta (igual ao extrato)",
-                    placeholder="Ex: Itaú Personalité, Nubank",
-                    key="cfg_add_cc_nome",
-                )
-            with cc2:
-                inst_sugerida = inferir_instituicao_por_nome(novo_cartao_nome) if novo_cartao_nome.strip() else "Itaú"
-                idx_inst = LISTA_INSTITUICOES.index(inst_sugerida) if inst_sugerida in LISTA_INSTITUICOES else 0
-                nova_cc_inst = st.selectbox("Instituição Financeira", LISTA_INSTITUICOES, index=idx_inst, key="cfg_add_cc_inst")
-
-            cc3, cc4, cc5, cc6 = st.columns([1.3, 1.2, 0.8, 0.8])
-            with cc3:
-                novo_cc_tit = st.selectbox("Titular do Cartão", lista_titulares, key="cfg_add_cc_tit")
-            with cc4:
-                novo_cc_lim = st.number_input("Limite Total (R$)", min_value=0.0, value=5000.0, step=500.0, format="%.2f", key="cfg_add_cc_lim")
-            with cc5:
-                novo_cc_fech = st.number_input("Dia Fech.", min_value=1, max_value=31, value=4, step=1, key="cfg_add_cc_fech")
-            with cc6:
-                novo_cc_venc = st.number_input("Dia Venc.", min_value=1, max_value=31, value=11, step=1, key="cfg_add_cc_venc")
-
-            if st.button("Salvar Cartão", type="primary", use_container_width=True, key="cfg_btn_add_cc"):
-                if not novo_cartao_nome.strip():
-                    st.warning("Informe o nome do cartão.")
-                else:
-                    prog = st.progress(45, text="Salvando cartão...")
-                    nome_limpo = novo_cartao_nome.strip()
-                    df_base_cc = df_cartoes[df_cartoes["cartao"].str.lower() != nome_limpo.lower()].copy() if not df_cartoes.empty else pd.DataFrame()
-                    novo_row_cc = pd.DataFrame([{
-                        "cartao": nome_limpo,
-                        "instituicao": nova_cc_inst,
-                        "titular": novo_cc_tit,
-                        "limite_total": float(novo_cc_lim),
-                        "dia_fechamento": int(novo_cc_fech),
-                        "dia_vencimento": int(novo_cc_venc),
-                    }])
-                    salvar_cartoes_tabela(pd.concat([df_base_cc, novo_row_cc], ignore_index=True))
-                    prog.progress(100, text="Cartão salvo!")
-                    st.session_state["feedback_operacao"] = f"Cartão '{nome_limpo}' salvo!"
-                    st.rerun()
-
-
-def renderizar_secao_metas_e_config(
-    df_membros: pd.DataFrame,
-    df_orc: pd.DataFrame,
-    df_regras: pd.DataFrame,
-    lista_categorias: list[str],
-    mapa_cats: dict[str, list[str]],
-    ocultar_valores: bool,
-    somente_leitura: bool = False,
-):
-    with st.container(border=True):
-        st.markdown(
-            '<div class="mb-card-header"><span class="mb-card-title">🎯 Planejamento Mensal (Metas de Orçamento)</span>'
-            '<span class="mb-card-badge">Metas</span></div>',
-            unsafe_allow_html=True,
-        )
-        if not df_orc.empty:
-            for idx_o, ro in df_orc.iterrows():
-                cat_o = str(ro["categoria"]).strip()
-                sub_o = str(ro.get("subcategoria", "Geral") or "Geral").strip()
-                lim_o = float(ro["limite_mensal"])
-                if somente_leitura:
-                    st.markdown(
-                        f'<div style="padding:5px 2px; border-bottom:1px solid var(--mobills-row-line);">'
-                        f'<strong>{html.escape(cat_o)}</strong> › {html.escape(sub_o)}: '
-                        f'<strong>{formatar_brl(lim_o, ocultar_valores)}</strong></div>',
-                        unsafe_allow_html=True,
-                    )
-                else:
-                    co1, co2 = st.columns([4.2, 1.1])
-                    with co1:
-                        st.markdown(
-                            f'<span class="mb-inline-row"></span>'
-                            f'<div style="padding:5px 2px;"><strong>{html.escape(cat_o)}</strong> › {html.escape(sub_o)}: '
-                            f'<strong>{formatar_brl(lim_o, ocultar_valores)}</strong></div>',
-                            unsafe_allow_html=True,
-                        )
-                    with co2:
-                        if st.button("🗑️ Excluir", key=f"del_orc_btn_{idx_o}"):
-                            prog = st.progress(50, text="Removendo meta...")
-                            salvar_orcamento_tabela(df_orc.drop(index=idx_o).reset_index(drop=True))
-                            prog.progress(100, text="Removido!")
-                            st.session_state["feedback_operacao"] = f"Meta de '{cat_o}' excluída!"
-                            st.rerun()
-        else:
-            st.caption("Nenhuma meta mensal cadastrada ainda.")
-
-        if somente_leitura:
-            st.caption("Seu perfil está em modo Visualizador. Peça ao Administrador para criar ou alterar metas.")
-            return
-
-        with st.expander("➕ Definir / Atualizar Meta Mensal", expanded=df_orc.empty):
-            oc1, oc2, oc3 = st.columns([1.3, 1.1, 1])
-            with oc1:
-                orc_cat_sel = st.selectbox("Categoria", lista_categorias, key="cfg_orc_cat")
-            with oc2:
-                orc_sub_sel = st.selectbox("Subcategoria", mapa_cats.get(orc_cat_sel, ["Geral"]), key="cfg_orc_sub")
-            with oc3:
-                orc_lim_val = st.number_input("Limite Mensal (R$)", min_value=0.0, value=1000.0, step=100.0, format="%.2f", key="cfg_orc_lim")
-            if st.button("Salvar Meta", type="primary", use_container_width=True, key="cfg_btn_add_orc"):
-                prog = st.progress(50, text="Salvando meta...")
-                df_o_base = df_orc[
-                    ~((df_orc["categoria"] == orc_cat_sel) & (df_orc["subcategoria"] == orc_sub_sel))
-                ].copy() if not df_orc.empty else pd.DataFrame()
-                df_o_comb = pd.concat(
-                    [df_o_base, pd.DataFrame([{"categoria": orc_cat_sel, "subcategoria": orc_sub_sel, "limite_mensal": float(orc_lim_val)}])],
-                    ignore_index=True,
-                )
-                salvar_orcamento_tabela(df_o_comb)
-                prog.progress(100, text="Salvo!")
-                st.session_state["feedback_operacao"] = f"Meta de '{orc_cat_sel}' salva!"
-                st.rerun()
-
-    with st.container(border=True):
-        st.markdown(
-            '<div class="mb-card-header"><span class="mb-card-title">👨‍👩‍👧‍👦 Membros / Titulares da Família</span>'
-            '<span class="mb-card-badge">Perfis</span></div>',
-            unsafe_allow_html=True,
-        )
-        for idx_m, rm in df_membros.iterrows():
-            tit_m = str(rm["titular"]).strip()
-            perf_m = str(rm.get("perfil", "Membro") or "Membro").strip()
-            cm1, cm2 = st.columns([4.2, 1.1])
-            with cm1:
-                st.markdown(
-                    f'<span class="mb-inline-row"></span>'
-                    f'<div style="padding:6px 2px;"><strong>👤 {html.escape(tit_m)}</strong> '
-                    f'<span style="font-size:0.78rem; opacity:0.75;">({html.escape(perf_m)})</span></div>',
-                    unsafe_allow_html=True,
-                )
-            with cm2:
-                if st.button("🗑️ Excluir", key=f"del_membro_btn_{idx_m}", disabled=(tit_m == "Família / Casa")):
-                    prog = st.progress(50, text="Removendo membro...")
-                    salvar_membros_tabela(df_membros.drop(index=idx_m).reset_index(drop=True))
-                    prog.progress(100, text="Removido!")
-                    st.session_state["feedback_operacao"] = f"Membro '{tit_m}' excluído!"
-                    st.rerun()
-
-        with st.expander("➕ Adicionar Novo Membro"):
-            nm1, nm2 = st.columns([1.5, 1.2])
-            with nm1:
-                novo_mem_nome = st.text_input("Nome do Membro", placeholder="Ex: Edriano, Luciane...", key="cfg_add_mem_nome")
-            with nm2:
-                novo_mem_perf = st.text_input("Perfil / Observação", value="Responsável", key="cfg_add_mem_perf")
-            if st.button("Adicionar Membro", use_container_width=True, key="cfg_btn_add_mem"):
-                if novo_mem_nome.strip():
-                    prog = st.progress(50, text="Salvando membro...")
-                    df_m_comb = pd.concat(
-                        [df_membros, pd.DataFrame([{"titular": novo_mem_nome.strip(), "perfil": novo_mem_perf.strip() or "Membro"}])],
-                        ignore_index=True,
-                    )
-                    salvar_membros_tabela(df_m_comb)
-                    prog.progress(100, text="Salvo!")
-                    st.session_state["feedback_operacao"] = f"Membro '{novo_mem_nome.strip()}' adicionado!"
-                    st.rerun()
-
-    with st.container(border=True):
-        st.markdown(
-            '<div class="mb-card-header"><span class="mb-card-title">🏷️ Categorias e Subcategorias</span>'
-            '<span class="mb-card-badge">Estrutura</span></div>',
-            unsafe_allow_html=True,
-        )
-        c_cfg1, c_cfg2, c_cfg3 = st.columns([1.4, 1.4, 1])
-        with c_cfg1:
-            cat_nova = st.text_input("Nome da Categoria", placeholder="Ex: Lazer, Investimentos...", key="cfg_nova_categoria")
-        with c_cfg2:
-            sub_nova = st.text_input("Nome da Subcategoria", placeholder="Ex: Cinema, Renda Fixa...", key="cfg_nova_subcategoria")
-        with c_cfg3:
-            tipo_novo = st.selectbox("Natureza", ["Despesa", "Receita"], key="cfg_natureza_nova")
-
-        if st.button("Salvar Nova Categoria / Subcategoria", use_container_width=True, key="cfg_salvar_cat_btn"):
-            if cat_nova.strip():
-                prog = st.progress(50, text="Salvando categoria...")
-                adicionar_categoria_subcategoria(cat_nova, sub_nova, tipo_novo)
-                prog.progress(100, text="Salvo!")
-                st.session_state["feedback_operacao"] = f"Categoria '{cat_nova.strip()}' cadastrada!"
-                st.rerun()
-            else:
-                st.warning("Digite o nome da categoria.")
-
-    with st.expander("🤖 Regras Automáticas de Classificação (De-Para)"):
-        if not df_regras.empty:
-            for idx_r, rr in df_regras.iterrows():
-                kw_r = str(rr["palavra_chave"]).strip()
-                cat_r = str(rr["categoria"]).strip()
-                sub_r = str(rr.get("subcategoria", "Geral") or "Geral").strip()
-                cr1, cr2 = st.columns([4.2, 1.1])
-                with cr1:
-                    st.markdown(
-                        f'<span class="mb-inline-row"></span>'
-                        f'<div style="padding:4px 2px;"><code>{html.escape(kw_r)}</code> → <strong>{html.escape(cat_r)}</strong> › {html.escape(sub_r)}</div>',
-                        unsafe_allow_html=True,
-                    )
-                with cr2:
-                    if st.button("🗑️ Excluir", key=f"del_regra_btn_{idx_r}"):
-                        prog = st.progress(50, text="Removendo regra...")
-                        salvar_regras_tabela(df_regras.drop(index=idx_r).reset_index(drop=True))
-                        prog.progress(100, text="Removido!")
-                        st.session_state["feedback_operacao"] = f"Regra '{kw_r}' excluída!"
-                        st.rerun()
-
-
-def renderizar_secao_cartoes(
-    df_cartoes: pd.DataFrame,
-    lista_titulares: list[str],
-    ocultar_valores: bool,
-    somente_leitura: bool = False,
-):
-    with st.container(border=True):
-        st.markdown(
             '<div class="mb-card-header"><span class="mb-card-title">💳 Cartões de Crédito</span>'
             '<span class="mb-card-badge">Criar • Editar • Excluir</span></div>',
             unsafe_allow_html=True,
@@ -2052,12 +1975,10 @@ def renderizar_secao_cartoes(
                             st.rerun()
                     with c_del:
                         if st.button("🗑️", key=f"del_cartao_btn_{idx_c}", help=f"Excluir {nome_c}"):
-                            prog = st.progress(50, text=f"Removendo {nome_c}...")
                             df_cartoes_rest = df_cartoes.drop(index=idx_c).reset_index(drop=True)
                             salvar_cartoes_tabela(df_cartoes_rest)
                             if st.session_state.get("edit_cartao_idx") == idx_c:
                                 st.session_state.pop("edit_cartao_idx", None)
-                            prog.progress(100, text="Cartão removido!")
                             st.session_state["feedback_operacao"] = f"Cartão '{nome_c}' excluído!"
                             st.rerun()
 
@@ -2115,7 +2036,6 @@ def renderizar_secao_cartoes(
                     if not novo_cartao_nome.strip():
                         st.warning("Informe o nome do cartão.")
                     else:
-                        prog = st.progress(45, text="Salvando cartão...")
                         nome_limpo = novo_cartao_nome.strip()
                         df_base_cc = df_cartoes.copy() if not df_cartoes.empty else pd.DataFrame()
                         if em_edicao_c and not df_base_cc.empty:
@@ -2132,7 +2052,6 @@ def renderizar_secao_cartoes(
                         }])
                         salvar_cartoes_tabela(pd.concat([df_base_cc, novo_row_cc], ignore_index=True))
                         st.session_state.pop("edit_cartao_idx", None)
-                        prog.progress(100, text="Cartão salvo!")
                         st.session_state["feedback_operacao"] = f"Cartão '{nome_limpo}' salvo!"
                         st.rerun()
             if em_edicao_c and b_c2 is not None:
@@ -2182,11 +2101,9 @@ def renderizar_secao_metas(
                             st.rerun()
                     with co3:
                         if st.button("🗑️", key=f"del_orc_btn_{idx_o}", help=f"Excluir meta {cat_o}"):
-                            prog = st.progress(50, text="Removendo meta...")
                             salvar_orcamento_tabela(df_orc.drop(index=idx_o).reset_index(drop=True))
                             if st.session_state.get("edit_orc_idx") == idx_o:
                                 st.session_state.pop("edit_orc_idx", None)
-                            prog.progress(100, text="Removido!")
                             st.session_state["feedback_operacao"] = f"Meta de '{cat_o}' excluída!"
                             st.rerun()
         else:
@@ -2221,7 +2138,6 @@ def renderizar_secao_metas(
             b_o1, b_o2 = st.columns([2, 1]) if em_edicao_o else [st.container(), None]
             with b_o1:
                 if st.button("Salvar Meta", type="primary", use_container_width=True, key="cfg_btn_add_orc"):
-                    prog = st.progress(50, text="Salvando meta...")
                     df_o_base = df_orc.copy() if not df_orc.empty else pd.DataFrame()
                     if em_edicao_o and not df_o_base.empty:
                         df_o_base = df_o_base.drop(index=idx_ed_o)
@@ -2235,7 +2151,6 @@ def renderizar_secao_metas(
                     )
                     salvar_orcamento_tabela(df_o_comb)
                     st.session_state.pop("edit_orc_idx", None)
-                    prog.progress(100, text="Salvo!")
                     st.session_state["feedback_operacao"] = f"Meta de '{orc_cat_sel}' salva!"
                     st.rerun()
             if em_edicao_o and b_o2 is not None:
@@ -2312,11 +2227,9 @@ def renderizar_secao_categorias(
                             st.rerun()
                     with cc_d:
                         if st.button("🗑️", key=f"del_cat_btn_{idx_ct}", help=f"Excluir {cat_val} › {sub_val}"):
-                            prog = st.progress(50, text="Removendo categoria...")
                             salvar_categorias_tabela(df_cat.drop(index=idx_ct).reset_index(drop=True))
                             if st.session_state.get("edit_cat_idx") == idx_ct:
                                 st.session_state.pop("edit_cat_idx", None)
-                            prog.progress(100, text="Categoria removida!")
                             st.session_state["feedback_operacao"] = f"Categoria '{cat_val} › {sub_val}' excluída!"
                             st.rerun()
 
@@ -2359,7 +2272,6 @@ def renderizar_secao_categorias(
                     if not cat_nova.strip():
                         st.warning("Digite o nome da categoria.")
                     else:
-                        prog = st.progress(50, text="Salvando categoria...")
                         if em_edicao_ct:
                             df_ct_mod = df_cat.copy()
                             df_ct_mod.at[idx_ed_ct, "categoria"] = cat_nova.strip()
@@ -2369,7 +2281,6 @@ def renderizar_secao_categorias(
                             st.session_state.pop("edit_cat_idx", None)
                         else:
                             adicionar_categoria_subcategoria(cat_nova, sub_nova, tipo_novo)
-                        prog.progress(100, text="Salvo!")
                         st.session_state["feedback_operacao"] = f"Categoria '{cat_nova.strip()}' salva!"
                         st.rerun()
             if em_edicao_ct and b_ct2 is not None:
@@ -2440,11 +2351,9 @@ def renderizar_secao_depara(
                             st.rerun()
                     with cr3:
                         if st.button("🗑️", key=f"del_regra_btn_{idx_r}", help=f"Excluir regra {kw_r}"):
-                            prog = st.progress(50, text="Removendo regra...")
                             salvar_regras_tabela(df_regras.drop(index=idx_r).reset_index(drop=True))
                             if st.session_state.get("edit_regra_idx") == idx_r:
                                 st.session_state.pop("edit_regra_idx", None)
-                            prog.progress(100, text="Removido!")
                             st.session_state["feedback_operacao"] = f"Regra '{kw_r}' excluída!"
                             st.rerun()
         else:
@@ -2486,7 +2395,6 @@ def renderizar_secao_depara(
                     if not kw_in.strip():
                         st.warning("Informe a palavra-chave.")
                     else:
-                        prog = st.progress(50, text="Salvando regra...")
                         df_r_base = df_regras.copy() if not df_regras.empty else pd.DataFrame(columns=["palavra_chave", "categoria", "subcategoria"])
                         if em_edicao_r and not df_r_base.empty:
                             df_r_base = df_r_base.drop(index=idx_ed_r)
@@ -2497,7 +2405,6 @@ def renderizar_secao_depara(
                         }])
                         salvar_regras_tabela(pd.concat([df_r_base, novo_r_df], ignore_index=True))
                         st.session_state.pop("edit_regra_idx", None)
-                        prog.progress(100, text="Regra salva!")
                         st.session_state["feedback_operacao"] = f"Regra '{kw_in.strip().upper()}' salva!"
                         st.rerun()
             if em_edicao_r and b_r2 is not None:
@@ -2541,11 +2448,9 @@ def renderizar_secao_membros(
                         st.rerun()
                 with cm3:
                     if st.button("🗑️", key=f"del_membro_btn_{idx_m}", disabled=(tit_m == "Família / Casa"), help=f"Excluir {tit_m}"):
-                        prog = st.progress(50, text="Removendo membro...")
                         salvar_membros_tabela(df_membros.drop(index=idx_m).reset_index(drop=True))
                         if st.session_state.get("edit_membro_idx") == idx_m:
                             st.session_state.pop("edit_membro_idx", None)
-                        prog.progress(100, text="Removido!")
                         st.session_state["feedback_operacao"] = f"Membro '{tit_m}' excluído!"
                         st.rerun()
 
@@ -2579,7 +2484,6 @@ def renderizar_secao_membros(
             with b_m1:
                 if st.button("Salvar Membro", type="primary", use_container_width=True, key="cfg_btn_add_mem"):
                     if novo_mem_nome.strip():
-                        prog = st.progress(50, text="Salvando membro...")
                         if em_edicao_m:
                             df_m_mod = df_membros.copy()
                             df_m_mod.at[idx_ed_m, "titular"] = novo_mem_nome.strip()
@@ -2592,7 +2496,6 @@ def renderizar_secao_membros(
                                 ignore_index=True,
                             )
                             salvar_membros_tabela(df_m_comb)
-                        prog.progress(100, text="Salvo!")
                         st.session_state["feedback_operacao"] = f"Membro '{novo_mem_nome.strip()}' salvo!"
                         st.rerun()
             if em_edicao_m and b_m2 is not None:
@@ -2627,92 +2530,13 @@ def renderizar_secao_alterar_propria_senha(usuario_logado: str):
                 elif nova_senha.strip() != conf_nova.strip():
                     st.warning("As novas senhas não coincidem.")
                 else:
-                    prog = st.progress(45, text="Gravando nova senha...")
                     df_u.at[idx_u, "senha_hash"] = gerar_hash_senha(nova_senha.strip())
                     salvar_usuarios_tabela(df_u)
-                    prog.progress(100, text="Senha atualizada!")
                     st.session_state["feedback_operacao"] = "Senha atualizada com sucesso!"
                     st.rerun()
 
 
-# ==============================================================================
-# INICIALIZAÇÃO DO APLICATIVO
-# ==============================================================================
-if "modo_escuro_mobills" not in st.session_state:
-    st.session_state["modo_escuro_mobills"] = False
-if "ocultar_valores" not in st.session_state:
-    st.session_state["ocultar_valores"] = False
-if "layout_celular" not in st.session_state:
-    st.session_state["layout_celular"] = True
-
-perfil_pre = st.session_state.get("perfil_usuario_logado", "")
-injetar_estilo_mobills(
-    dark_mode=st.session_state["modo_escuro_mobills"],
-    eh_admin=(perfil_pre == "Administrador"),
-)
-
-if not verificar_acesso():
-    st.stop()
-
-usuario_logado = st.session_state.get("usuario_logado", "edriano")
-nome_usuario_logado = st.session_state.get("nome_usuario_logado", "Edriano")
-perfil_usuario_logado = st.session_state.get("perfil_usuario_logado", "Administrador")
-eh_admin = perfil_usuario_logado == "Administrador"
-
-try:
-    df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes, hora_sync = carregar_dados()
-except Exception:
-    st.warning("A API do Google Sheets atingiu o limite temporário de leitura por minuto. Aguarde alguns segundos e clique abaixo.")
-    if st.button("🔄 Recarregar Dados", type="primary"):
-        st.cache_data.clear()
-        st.rerun()
-    st.stop()
-
-ocultar_valores = st.session_state["ocultar_valores"]
-modo_escuro = st.session_state["modo_escuro_mobills"]
-layout_celular = st.session_state["layout_celular"]
-
-mapa_cats = obter_mapa_categorias(df_cat)
-lista_categorias = sorted(list(mapa_cats.keys()))
-
-mapa_inst_contas = {}
-if not df_cartoes.empty:
-    for _, rc_m in df_cartoes.iterrows():
-        mapa_inst_contas[str(rc_m["cartao"]).strip().lower()] = (
-            str(rc_m.get("instituicao", "") or "").strip() or inferir_instituicao_por_nome(rc_m["cartao"])
-        )
-
-lista_titulares = sorted(
-    list(
-        {t for t in df_membros["titular"].dropna().tolist() if str(t).strip()}
-        | {t for t in df_lanc["titular"].dropna().tolist() if str(t).strip()}
-        | {"Família / Casa"}
-    )
-)
-
-total_lancamentos = len(df_lanc)
-qtd_classificados = int((df_lanc["categoria"] != "A Classificar").sum()) if total_lancamentos > 0 else 0
-pct_classificado = (qtd_classificados / total_lancamentos * 100) if total_lancamentos > 0 else 100.0
-
-# 1. Cabeçalho Roxo Unificado
-renderizar_cabecalho_unificado(total_lancamentos, nome_usuario_logado, perfil_usuario_logado)
-
-# 2. Menus Principais ANTES do Termômetro Online 100%
-menu_ativo = renderizar_barra_menus(perfil_usuario_logado)
-
-# 3. Termômetro de Atualização (logo abaixo dos menus)
-renderizar_termometro_atualizacao(hora_sync, pct_classificado)
-
-def obter_saudacao_horario() -> str:
-    hora = datetime.now().hour
-    if 5 <= hora < 12:
-        return "Bom dia"
-    if 12 <= hora < 18:
-        return "Boa tarde"
-    return "Boa noite"
-
-
-def renderizar_tela_boas_vindas(
+def renderizar_tela_boas_vindas_itau(
     nome_usuario: str,
     perfil_usuario: str,
     df_lanc: pd.DataFrame,
@@ -2722,6 +2546,7 @@ def renderizar_tela_boas_vindas(
     ocultar_valores: bool,
     layout_celular: bool,
     mapa_inst_contas: dict[str, str],
+    hora_sync: str,
 ):
     meses_com_dados = sorted(df_lanc["mes_ref"].dropna().unique().tolist(), reverse=True)
     mes_atual = datetime.now().strftime("%Y-%m")
@@ -2740,6 +2565,7 @@ def renderizar_tela_boas_vindas(
 
     saudacao = obter_saudacao_horario()
     primeiro_nome = nome_usuario.split()[0] if nome_usuario.strip() else "Família"
+    iniciais = obter_iniciais_nome(nome_usuario)
     hoje_fmt = date.today().strftime("%d/%m/%Y")
 
     df_mes_all = df_lanc[df_lanc["mes_ref"] == mes_sel].copy()
@@ -2777,25 +2603,62 @@ def renderizar_tela_boas_vindas(
     meta_total = float(df_orc["limite_mensal"].sum()) if not df_orc.empty else 0.0
     pct_meta = (desp_mes / meta_total * 100) if meta_total > 0 else 0.0
 
-    # 1. Hero de Boas-Vindas Humanizado
+    # 1. Cartão Limpo de Boas-Vindas Estilo Itaú (Olá, Usuário + Saldo do Mês)
     st.markdown(
         f"""
-        <div class="mb-welcome-hero">
-            <div class="mb-welcome-greet">{saudacao}, {html.escape(primeiro_nome)}! 👋</div>
-            <div class="mb-welcome-sub">
-                Aqui está o panorama claro e atualizado das finanças da família em <strong>{html.escape(formatar_mes_extenso(mes_sel))}</strong>.
+        <div class="itau-home-greeting-card">
+            <div class="itau-home-top-row">
+                <div class="itau-home-user-row">
+                    <div class="itau-home-avatar">{html.escape(iniciais)}</div>
+                    <div style="min-width:0;">
+                        <div class="itau-home-hello">Olá, {html.escape(primeiro_nome)}! 👋</div>
+                        <div class="itau-home-meta">{saudacao} • {hoje_fmt} • Atualizado {html.escape(hora_sync)}</div>
+                    </div>
+                </div>
+                <span class="itau-home-status-pill">👨‍👩‍👧 {len(df_membros)} • 💳 {len(df_cartoes)}</span>
             </div>
-            <div>
-                <span class="mb-welcome-pill">📅 Hoje: {hoje_fmt}</span>
-                <span class="mb-welcome-pill">👨‍👩‍👧 {len(df_membros)} membro(s)</span>
-                <span class="mb-welcome-pill">💳 {len(df_cartoes)} cartão(ões)</span>
+            <div class="itau-home-balance-row">
+                <div>
+                    <div class="itau-home-bal-lbl">Resultado operacional • {html.escape(formatar_mes_extenso(mes_sel))}</div>
+                    <div class="itau-home-bal-val">{formatar_brl(saldo_mes, ocultar_valores)}</div>
+                </div>
+                <div style="text-align:right; font-size:0.76rem; line-height:1.45;">
+                    <div>↑ Receitas: <strong>{formatar_brl(rec_mes, ocultar_valores)}</strong></div>
+                    <div>↓ Despesas: <strong>{formatar_brl(desp_mes, ocultar_valores)}</strong></div>
+                </div>
             </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    # Navegação de Mês e Atalhos Rápidos
+    # 2. Fileira de Atalhos Compactos Estilo Itaú (logo abaixo do Olá usuário)
+    eh_visualizador = perfil_usuario == "Visualizador"
+    sc1, sc2, sc3, sc4 = st.columns(4)
+    with sc1:
+        st.markdown('<span class="itau-shortcut-row-anchor"></span>', unsafe_allow_html=True)
+        if not eh_visualizador:
+            if st.button("➕\nLançar", use_container_width=True, key="home_sc_lancar"):
+                st.session_state["menu_principal_ativo"] = "➕ Lançar"
+                st.rerun()
+        else:
+            if st.button("🧾\nExtrato", use_container_width=True, key="home_sc_extrato_v"):
+                st.session_state["menu_principal_ativo"] = "🧾 Extrato"
+                st.rerun()
+    with sc2:
+        if st.button("💳\nCartões", use_container_width=True, key="home_sc_cartoes"):
+            st.session_state["menu_principal_ativo"] = "💳 Cartões"
+            st.rerun()
+    with sc3:
+        if st.button("🎯\nMetas", use_container_width=True, key="home_sc_metas"):
+            st.session_state["menu_principal_ativo"] = "🎯 Metas"
+            st.rerun()
+    with sc4:
+        if st.button("🔀\nDe-Para", use_container_width=True, key="home_sc_depara"):
+            st.session_state["menu_principal_ativo"] = "🔀 De-Para"
+            st.rerun()
+
+    # Navegação de Mês
     c_m1, c_m2, c_m3 = st.columns([0.8, 3, 0.8])
     with c_m1:
         st.markdown('<span class="mb-month-nav"></span>', unsafe_allow_html=True)
@@ -2804,7 +2667,7 @@ def renderizar_tela_boas_vindas(
             st.rerun()
     with c_m2:
         st.markdown(
-            f'<div class="mb-month-label">📆 Mês em análise: {html.escape(formatar_mes_extenso(mes_sel))}</div>',
+            f'<div class="mb-month-label">{html.escape(formatar_mes_extenso(mes_sel))}</div>',
             unsafe_allow_html=True,
         )
     with c_m3:
@@ -2812,51 +2675,25 @@ def renderizar_tela_boas_vindas(
             st.session_state["mes_sel_painel"] = meses_disponiveis[idx_mes - 1]
             st.rerun()
 
-    # Botões de ação rápida (UX: 1 toque para as tarefas mais comuns)
-    if perfil_usuario != "Visualizador":
-        qa1, qa2, qa3 = st.columns(3)
-        with qa1:
-            if st.button("➕ Novo Lançamento / Importar", type="primary", use_container_width=True, key="home_qa_lancar"):
-                st.session_state["menu_principal_ativo"] = "➕ Lançar"
-                st.rerun()
-        with qa2:
-            if st.button("🧾 Ver Extrato Completo", use_container_width=True, key="home_qa_extrato"):
-                st.session_state["menu_principal_ativo"] = "🧾 Extrato"
-                st.rerun()
-        with qa3:
-            if st.button("📊 Abrir Gráficos Detalhados", use_container_width=True, key="home_qa_graficos"):
-                st.session_state["menu_principal_ativo"] = "📊 Gráficos"
-                st.rerun()
-    else:
-        qa1, qa2 = st.columns(2)
-        with qa1:
-            if st.button("🧾 Ver Extrato Completo", type="primary", use_container_width=True, key="home_qa_extrato_v"):
-                st.session_state["menu_principal_ativo"] = "🧾 Extrato"
-                st.rerun()
-        with qa2:
-            if st.button("📊 Abrir Gráficos Detalhados", use_container_width=True, key="home_qa_graficos_v"):
-                st.session_state["menu_principal_ativo"] = "📊 Gráficos"
-                st.rerun()
-
-    # 2. Diagnóstico Inteligente em Linguagem Simples (O que está ocorrendo agora)
+    # 3. Diagnóstico Inteligente em Linguagem Simples
     if df_mes_all.empty:
         diag_icon, diag_bg, diag_fg = "🌱", "#EDE9FE", "#6D28D9"
-        diag_titulo = f"Ainda não há lançamentos em {formatar_mes_extenso(mes_sel)}"
-        diag_texto = "Use o botão 'Novo Lançamento / Importar' acima ou navegue pelas setas para consultar meses anteriores."
+        diag_titulo = f"Sem lançamentos registrados em {formatar_mes_extenso(mes_sel)}"
+        diag_texto = "Use as setas acima para consultar meses anteriores ou toque em Lançar no rodapé para registrar."
     elif saldo_mes >= 0:
         diag_icon, diag_bg, diag_fg = "✅", "#D1FAE5", "#009E5C"
         diag_titulo = f"Mês no azul: sobra operacional de {formatar_brl(saldo_mes, ocultar_valores)}"
         extra_pend = f" Há {qtd_pendentes} item(ns) aguardando classificação." if qtd_pendentes > 0 else " Todas as categorias estão organizadas."
         diag_texto = (
-            f"As receitas operacionais ({formatar_brl(rec_mes, ocultar_valores)}) cobrem as despesas ({formatar_brl(desp_mes, ocultar_valores)})."
+            f"As receitas ({formatar_brl(rec_mes, ocultar_valores)}) cobrem as despesas ({formatar_brl(desp_mes, ocultar_valores)})."
             + extra_pend
         )
     else:
         diag_icon, diag_bg, diag_fg = "⚠️", "#FEE2E2", "#E11D48"
         diag_titulo = f"Atenção: despesas superam receitas em {formatar_brl(abs(saldo_mes), ocultar_valores)}"
-        extra_pend = f" Além disso, {qtd_pendentes} lançamento(s) ainda estão em 'A Classificar'." if qtd_pendentes > 0 else ""
+        extra_pend = f" Há {qtd_pendentes} lançamento(s) em 'A Classificar'." if qtd_pendentes > 0 else ""
         diag_texto = (
-            f"Em {formatar_mes_extenso(mes_sel)}, saíram {formatar_brl(desp_mes, ocultar_valores)} contra {formatar_brl(rec_mes, ocultar_valores)} de entradas operacionais."
+            f"Em {formatar_mes_extenso(mes_sel)}, saíram {formatar_brl(desp_mes, ocultar_valores)} contra {formatar_brl(rec_mes, ocultar_valores)} de entradas."
             + extra_pend
         )
 
@@ -2873,7 +2710,7 @@ def renderizar_tela_boas_vindas(
         unsafe_allow_html=True,
     )
 
-    # 3. Quatro Indicadores Essenciais (Leitura em 5 segundos)
+    # 4. Quatro Indicadores Essenciais
     cor_balanco = "#00B86B" if saldo_mes >= 0 else "#FF3B5C"
     sub_cc = (
         f"Disp.: {formatar_brl(disp_cc, ocultar_valores)} ({100 - pct_cc:.0f}% livre)"
@@ -2883,31 +2720,31 @@ def renderizar_tela_boas_vindas(
     sub_meta = (
         f"{pct_meta:.0f}% da meta de {formatar_brl(meta_total, ocultar_valores)}"
         if meta_total > 0
-        else "Defina metas na aba Metas"
+        else "Defina metas mensais"
     )
 
     st.markdown(
         f"""
         <div class="mb-kpi-grid-4">
             <div class="mb-kpi-box">
-                <div class="mb-kpi-top"><span>⚖️ Resultado do Mês</span></div>
+                <div class="mb-kpi-top">⚖️ Resultado</div>
                 <div class="mb-kpi-num" style="color:{cor_balanco};">{formatar_brl(saldo_mes, ocultar_valores)}</div>
                 <div class="mb-kpi-foot">↑ {formatar_brl(rec_mes, ocultar_valores)} • ↓ {formatar_brl(desp_mes, ocultar_valores)}</div>
             </div>
             <div class="mb-kpi-box">
-                <div class="mb-kpi-top"><span>💳 Faturas no Mês</span></div>
+                <div class="mb-kpi-top">💳 Faturas no Mês</div>
                 <div class="mb-kpi-num">{formatar_brl(fatura_total_cc, ocultar_valores)}</div>
                 <div class="mb-kpi-foot">{html.escape(sub_cc)}</div>
             </div>
             <div class="mb-kpi-box">
-                <div class="mb-kpi-top"><span>🎯 Ritmo do Orçamento</span></div>
+                <div class="mb-kpi-top">🎯 Orçamento</div>
                 <div class="mb-kpi-num">{formatar_brl(desp_mes, ocultar_valores)}</div>
                 <div class="mb-kpi-foot">{html.escape(sub_meta)}</div>
             </div>
             <div class="mb-kpi-box">
-                <div class="mb-kpi-top"><span>🏷️ Pendências</span></div>
+                <div class="mb-kpi-top">🏷️ Pendências</div>
                 <div class="mb-kpi-num">{qtd_pendentes} item(ns)</div>
-                <div class="mb-kpi-foot">{"Tudo classificado!" if qtd_pendentes == 0 else "Em 'A Classificar'"}</div>
+                <div class="mb-kpi-foot">{"Tudo classificado!" if qtd_pendentes == 0 else "A Classificar"}</div>
             </div>
         </div>
         """,
@@ -2921,7 +2758,7 @@ def renderizar_tela_boas_vindas(
             f"Transferências/Aplicações: {formatar_brl(transf_mes, ocultar_valores)}."
         )
 
-    # 4. Colunas de Resumo: Onde o dinheiro foi + Cartões/Metas + Últimos Lançamentos
+    # 5. Blocos de Resumo: Top Categorias + Cartões/Metas + Últimas Movimentações
     def _bloco_top_categorias():
         with st.container(border=True):
             st.markdown(
@@ -3012,11 +2849,116 @@ def renderizar_tela_boas_vindas(
             )
 
 
+def renderizar_hub_mais_itau(eh_admin: bool):
+    with st.container(border=True):
+        st.markdown(
+            '<div class="mb-card-header"><span class="mb-card-title">☰ Mais Opções & Configurações</span>'
+            '<span class="mb-card-badge">Gestão</span></div>',
+            unsafe_allow_html=True,
+        )
+        st.caption("Escolha a área que deseja consultar ou gerenciar:")
+
+        m1, m2 = st.columns(2)
+        with m1:
+            if st.button("💳 Cartões de Crédito", use_container_width=True, key="hub_btn_cartoes"):
+                st.session_state["menu_principal_ativo"] = "💳 Cartões"
+                st.rerun()
+            if st.button("🏷️ Categorias e Subcategorias", use_container_width=True, key="hub_btn_cats"):
+                st.session_state["menu_principal_ativo"] = "🏷️ Categorias"
+                st.rerun()
+            if st.button("👨‍👩‍👧 Membros da Família", use_container_width=True, key="hub_btn_membros"):
+                st.session_state["menu_principal_ativo"] = "👨‍👩‍👧 Membros"
+                st.rerun()
+        with m2:
+            if st.button("🎯 Planejamento e Metas", use_container_width=True, key="hub_btn_metas"):
+                st.session_state["menu_principal_ativo"] = "🎯 Metas"
+                st.rerun()
+            if st.button("🔀 Regras De-Para", use_container_width=True, key="hub_btn_depara"):
+                st.session_state["menu_principal_ativo"] = "🔀 De-Para"
+                st.rerun()
+            if eh_admin:
+                if st.button("👥 Usuários, Senhas e Perfis", use_container_width=True, key="hub_btn_usuarios"):
+                    st.session_state["menu_principal_ativo"] = "👥 Usuários"
+                    st.rerun()
+            else:
+                if st.button("🔑 Alterar Minha Senha", use_container_width=True, key="hub_btn_senha"):
+                    st.session_state["menu_principal_ativo"] = "🔑 Senha"
+                    st.rerun()
+
+
 # ==============================================================================
-# TELA 0: INÍCIO & BOAS-VINDAS (RESUMO EXECUTIVO DA FAMÍLIA)
+# INICIALIZAÇÃO DO APLICATIVO
+# ==============================================================================
+if "modo_escuro_mobills" not in st.session_state:
+    st.session_state["modo_escuro_mobills"] = False
+if "ocultar_valores" not in st.session_state:
+    st.session_state["ocultar_valores"] = False
+if "layout_celular" not in st.session_state:
+    st.session_state["layout_celular"] = True
+
+perfil_pre = st.session_state.get("perfil_usuario_logado", "")
+injetar_estilo_mobills(
+    dark_mode=st.session_state["modo_escuro_mobills"],
+    eh_admin=(perfil_pre == "Administrador"),
+)
+
+if not verificar_acesso():
+    st.stop()
+
+usuario_logado = st.session_state.get("usuario_logado", "edriano")
+nome_usuario_logado = st.session_state.get("nome_usuario_logado", "Edriano")
+perfil_usuario_logado = st.session_state.get("perfil_usuario_logado", "Administrador")
+eh_admin = perfil_usuario_logado == "Administrador"
+
+try:
+    df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes, hora_sync = carregar_dados()
+except Exception:
+    st.warning("A API do Google Sheets atingiu o limite temporário de leitura por minuto. Aguarde alguns segundos e clique abaixo.")
+    if st.button("🔄 Recarregar Dados", type="primary"):
+        st.cache_data.clear()
+        st.rerun()
+    st.stop()
+
+feedback_op = st.session_state.pop("feedback_operacao", "")
+if feedback_op:
+    st.toast(feedback_op, icon="✅")
+
+ocultar_valores = st.session_state["ocultar_valores"]
+modo_escuro = st.session_state["modo_escuro_mobills"]
+layout_celular = st.session_state["layout_celular"]
+
+mapa_cats = obter_mapa_categorias(df_cat)
+lista_categorias = sorted(list(mapa_cats.keys()))
+
+mapa_inst_contas = {}
+if not df_cartoes.empty:
+    for _, rc_m in df_cartoes.iterrows():
+        mapa_inst_contas[str(rc_m["cartao"]).strip().lower()] = (
+            str(rc_m.get("instituicao", "") or "").strip() or inferir_instituicao_por_nome(rc_m["cartao"])
+        )
+
+lista_titulares = sorted(
+    list(
+        {t for t in df_membros["titular"].dropna().tolist() if str(t).strip()}
+        | {t for t in df_lanc["titular"].dropna().tolist() if str(t).strip()}
+        | {"Família / Casa"}
+    )
+)
+
+total_lancamentos = len(df_lanc)
+
+# 1. Topo Limpo com Ícone de Finanças + Nome do App (sem barra Online 100%)
+renderizar_cabecalho_unificado(total_lancamentos, nome_usuario_logado, perfil_usuario_logado)
+
+# 2. Barra de Menus Estilo Itaú Fixada no Rodapé
+menu_ativo = renderizar_barra_rodape_itau(perfil_usuario_logado)
+
+
+# ==============================================================================
+# TELA 0: INÍCIO LIMPO ESTILO ITAÚ
 # ==============================================================================
 if menu_ativo == "🏠 Início":
-    renderizar_tela_boas_vindas(
+    renderizar_tela_boas_vindas_itau(
         nome_usuario=nome_usuario_logado,
         perfil_usuario=perfil_usuario_logado,
         df_lanc=df_lanc,
@@ -3026,6 +2968,7 @@ if menu_ativo == "🏠 Início":
         ocultar_valores=ocultar_valores,
         layout_celular=layout_celular,
         mapa_inst_contas=mapa_inst_contas,
+        hora_sync=hora_sync,
     )
 
 # ==============================================================================
@@ -3185,9 +3128,7 @@ elif menu_ativo == "➕ Lançar":
             novo_tipo_imp = st.selectbox("Tipo", ["Despesa", "Receita"], key="imp_ntipo")
         if st.button("Adicionar Categoria/Subcategoria", key="btn_add_cat_imp"):
             if nova_cat_imp.strip():
-                prog = st.progress(50, text="Salvando categoria...")
                 adicionar_categoria_subcategoria(nova_cat_imp, nova_sub_imp, novo_tipo_imp)
-                prog.progress(100, text="Categoria salva!")
                 st.session_state["feedback_operacao"] = f"Categoria {nova_cat_imp} adicionada!"
                 st.rerun()
             else:
@@ -3243,7 +3184,6 @@ elif menu_ativo == "➕ Lançar":
                 if not man_desc.strip():
                     st.warning("Informe a descrição do lançamento.")
                 else:
-                    prog = st.progress(35, text="Gravando lançamento no Google Sheets...")
                     data_str = man_data.strftime("%Y-%m-%d")
                     mes_str = man_data.strftime("%Y-%m")
                     df_manual = pd.DataFrame([{
@@ -3262,7 +3202,6 @@ elif menu_ativo == "➕ Lançar":
                         "arquivo_origem": f"Manual ({nome_usuario_logado})",
                     }])
                     salvar_lancamentos(df_manual)
-                    prog.progress(100, text="Lançamento concluído!")
                     st.session_state["ultimo_mes_importado"] = mes_str
                     st.session_state["mes_sel_painel"] = mes_str
                     st.session_state["feedback_operacao"] = "Lançamento salvo com sucesso!"
@@ -3293,7 +3232,6 @@ elif menu_ativo == "➕ Lançar":
 
             if arquivo and nome_conta.strip():
                 if st.button("Processar Arquivo", type="primary", use_container_width=True, key="imp_processar_btn"):
-                    prog = st.progress(20, text="Lendo transações do arquivo...")
                     file_bytes = arquivo.getvalue()
                     ext = arquivo.name.split(".")[-1].lower()
 
@@ -3312,10 +3250,8 @@ elif menu_ativo == "➕ Lançar":
                         mime = "application/pdf"
 
                     if df_lido.empty:
-                        prog.empty()
                         st.warning("Não foi possível identificar lançamentos neste arquivo. Verifique o formato do OFX, PDF ou CSV.")
                     else:
-                        prog.progress(65, text="Classificando e verificando duplicidades...")
                         mes_principal = df_lido["mes_ref"].mode()[0]
                         link_drive, aviso_drive = upload_arquivo_drive(file_bytes, arquivo.name, mime, mes_principal)
 
@@ -3327,7 +3263,6 @@ elif menu_ativo == "➕ Lançar":
                         st.session_state["link_drive"] = link_drive
                         st.session_state["aviso_drive"] = aviso_drive
                         st.session_state["qtd_duplicados"] = len(df_lido) - len(df_novos)
-                        prog.progress(100, text="Arquivo processado!")
 
         if "df_pendente" in st.session_state:
             df_pend = st.session_state["df_pendente"]
@@ -3400,13 +3335,11 @@ elif menu_ativo == "➕ Lançar":
                                 novas_regras.append((palavra, cat_esc, sub_esc))
 
                 if st.button("Gravar no Google Sheets", type="primary", use_container_width=True, key="imp_gravar_sheets_btn"):
-                    prog = st.progress(40, text="Gravando lançamentos na planilha...")
                     df_pend["titular"] = tits_escolhidos
                     df_pend["categoria"] = cats_escolhidas
                     df_pend["subcategoria"] = subs_escolhidas
                     salvar_lancamentos(df_pend)
                     salvar_novas_regras(novas_regras)
-                    prog.progress(100, text="Gravado com sucesso!")
                     mes_imp = df_pend["mes_ref"].mode()[0]
                     st.session_state["ultimo_mes_importado"] = mes_imp
                     st.session_state["mes_sel_painel"] = mes_imp
@@ -3568,10 +3501,8 @@ elif menu_ativo == "🧾 Extrato":
                         key="ext_sel_del_tx",
                     )
                     if st.button("🗑️ Excluir Lançamento Selecionado", use_container_width=True, key="ext_btn_del_tx"):
-                        prog = st.progress(45, text="Excluindo lançamento...")
                         df_restante = df_lanc[df_lanc["id_transacao"] != tx_para_del].copy()
                         reescrever_lancamentos(df_restante)
-                        prog.progress(100, text="Excluído!")
                         st.session_state["feedback_operacao"] = "Lançamento excluído com sucesso!"
                         st.rerun()
 
@@ -3598,7 +3529,6 @@ elif menu_ativo == "🧾 Extrato":
             )
 
             if st.button("Salvar Alterações na Planilha", type="primary", use_container_width=True, key="ext_salvar_alteracoes_btn"):
-                prog = st.progress(40, text="Atualizando lançamentos na planilha...")
                 mapa_edicao = df_editado.set_index("id_transacao")[["titular", "categoria", "subcategoria", "conta"]].to_dict("index")
                 df_atualizado = df_lanc.copy()
                 for idx, r in df_atualizado.iterrows():
@@ -3609,13 +3539,15 @@ elif menu_ativo == "🧾 Extrato":
                         df_atualizado.at[idx, "subcategoria"] = mapa_edicao[tid]["subcategoria"]
                         df_atualizado.at[idx, "conta"] = mapa_edicao[tid]["conta"]
                 reescrever_lancamentos(df_atualizado)
-                prog.progress(100, text="Atualizado!")
                 st.session_state["feedback_operacao"] = "Lançamentos atualizados!"
                 st.rerun()
 
 # ==============================================================================
-# TELA 4A: CARTÕES DE CRÉDITO
+# TELA 4: HUB "MAIS" & SUB-TELAS (CARTÕES, METAS, CATEGORIAS, DE-PARA, MEMBROS, USUÁRIOS)
 # ==============================================================================
+elif menu_ativo == "☰ Mais":
+    renderizar_hub_mais_itau(eh_admin=eh_admin)
+
 elif menu_ativo in ("💳 Cartões", "⚙️ Cartões"):
     renderizar_secao_cartoes(
         df_cartoes=df_cartoes,
@@ -3624,9 +3556,6 @@ elif menu_ativo in ("💳 Cartões", "⚙️ Cartões"):
         somente_leitura=(perfil_usuario_logado == "Visualizador"),
     )
 
-# ==============================================================================
-# TELA 4B: PLANEJAMENTO & METAS
-# ==============================================================================
 elif menu_ativo == "🎯 Metas":
     renderizar_secao_metas(
         df_orc=df_orc,
@@ -3636,18 +3565,12 @@ elif menu_ativo == "🎯 Metas":
         somente_leitura=(perfil_usuario_logado == "Visualizador"),
     )
 
-# ==============================================================================
-# TELA 4C: CATEGORIAS E SUBCATEGORIAS
-# ==============================================================================
 elif menu_ativo == "🏷️ Categorias":
     renderizar_secao_categorias(
         df_cat=df_cat,
         somente_leitura=(perfil_usuario_logado == "Visualizador"),
     )
 
-# ==============================================================================
-# TELA 4D: REGRAS DE-PARA
-# ==============================================================================
 elif menu_ativo == "🔀 De-Para":
     renderizar_secao_depara(
         df_regras=df_regras,
@@ -3656,18 +3579,12 @@ elif menu_ativo == "🔀 De-Para":
         somente_leitura=(perfil_usuario_logado == "Visualizador"),
     )
 
-# ==============================================================================
-# TELA 4E: MEMBROS DA FAMÍLIA
-# ==============================================================================
 elif menu_ativo == "👨‍👩‍👧 Membros":
     renderizar_secao_membros(
         df_membros=df_membros,
         somente_leitura=(perfil_usuario_logado == "Visualizador"),
     )
 
-# ==============================================================================
-# TELA 5: USUÁRIOS, SENHAS & PERFIS DE ACESSO
-# ==============================================================================
 elif menu_ativo in ("👥 Usuários", "🔑 Senha"):
     renderizar_secao_alterar_propria_senha(usuario_logado)
 
@@ -3697,12 +3614,6 @@ elif menu_ativo in ("👥 Usuários", "🔑 Senha"):
                     key="adm_u_perfil",
                 )
 
-            st.caption(
-                "**Perfis:** `Administrador` (acesso total + gerenciar usuários) • "
-                "`Membro` (gráficos, lançar e extrato, sem Manage app) • "
-                "`Visualizador` (somente consulta, sem Manage app)"
-            )
-
             if st.button("Cadastrar Usuário", type="primary", use_container_width=True, key="adm_btn_criar_usr"):
                 u_login = adm_novo_usr.strip().lower().replace(" ", "")
                 if not adm_novo_nome.strip() or not u_login:
@@ -3712,7 +3623,6 @@ elif menu_ativo in ("👥 Usuários", "🔑 Senha"):
                 elif u_login in set(df_usuarios_atual["usuario"].tolist()):
                     st.error("Já existe um usuário com este login.")
                 else:
-                    prog = st.progress(45, text="Cadastrando usuário...")
                     novo_u_df = pd.DataFrame([{
                         "usuario": u_login,
                         "nome_exibicao": adm_novo_nome.strip(),
@@ -3721,7 +3631,6 @@ elif menu_ativo in ("👥 Usuários", "🔑 Senha"):
                         "ativo": "Sim",
                     }])
                     salvar_usuarios_tabela(pd.concat([df_usuarios_atual, novo_u_df], ignore_index=True))
-                    prog.progress(100, text="Usuário cadastrado!")
                     st.session_state["feedback_operacao"] = f"Usuário '{adm_novo_nome.strip()}' cadastrado!"
                     st.rerun()
 
@@ -3781,14 +3690,12 @@ elif menu_ativo in ("👥 Usuários", "🔑 Senha"):
                             if nova_s_reset.strip() and len(nova_s_reset.strip()) < 4:
                                 st.warning("A nova senha deve ter pelo menos 4 caracteres.")
                             else:
-                                prog = st.progress(45, text="Atualizando usuário...")
                                 df_u_mod = df_usuarios_atual.copy()
                                 df_u_mod.at[idx_u, "perfil"] = novo_p_u
                                 df_u_mod.at[idx_u, "ativo"] = novo_ativo_u
                                 if nova_s_reset.strip():
                                     df_u_mod.at[idx_u, "senha_hash"] = gerar_hash_senha(nova_s_reset.strip())
                                 salvar_usuarios_tabela(df_u_mod)
-                                prog.progress(100, text="Atualizado!")
                                 st.session_state["feedback_operacao"] = f"Usuário '{nome_u}' atualizado!"
                                 st.rerun()
                     with b_u2:
@@ -3798,9 +3705,7 @@ elif menu_ativo in ("👥 Usuários", "🔑 Senha"):
                             key=f"adm_del_u_{usr_id}",
                             disabled=(eh_ultimo_admin or usr_id == usuario_logado),
                         ):
-                            prog = st.progress(45, text="Excluindo usuário...")
                             df_u_rest = df_usuarios_atual.drop(index=idx_u).reset_index(drop=True)
                             salvar_usuarios_tabela(df_u_rest)
-                            prog.progress(100, text="Excluído!")
                             st.session_state["feedback_operacao"] = f"Usuário '{nome_u}' excluído!"
                             st.rerun()
