@@ -223,7 +223,16 @@ TOKENS_ESCURO = """
 
 @st.cache_data(show_spinner=False)
 def _ler_css(nome_arquivo: str) -> str:
-    texto = (ASSETS_DIR / nome_arquivo).read_text(encoding="utf-8")
+    # Compatibilidade com as duas estruturas de publicação no GitHub:
+    # CSS dentro de /assets ou ao lado do app.py na raiz do repositório.
+    candidatos = (ASSETS_DIR / nome_arquivo, Path(__file__).parent / nome_arquivo)
+    caminho_css = next((p for p in candidatos if p.is_file()), None)
+    if caminho_css is None:
+        raise FileNotFoundError(
+            f"Arquivo CSS '{nome_arquivo}' não encontrado. Procurei em: "
+            + ", ".join(str(p) for p in candidatos)
+        )
+    texto = caminho_css.read_text(encoding="utf-8")
     return (
         texto.replace("@HBLOCK@", ':is([data-testid="stHorizontalBlock"], .stHorizontalBlock)')
         .replace("@COL@", ':is([data-testid="stColumn"], .stColumn)')
