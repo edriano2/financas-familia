@@ -38,6 +38,13 @@ def _identidade_conta_ofx(account):
     return numero
 
 
+def eh_pagamento_fatura_itau(descricao):
+    from financeiro import normalizar
+    texto = normalizar(descricao)
+    return any(texto == p or texto.startswith(p + " ") for p in (
+        "fatura paga personnalite", "fatura paga personalite", "fatura person mc black", "pers black 3619 7399"))
+
+
 def parse_ofx(file_bytes: bytes, nome_conta: str, nome_arquivo: str, titular_padrao: str = "Família / Casa") -> pd.DataFrame:
     buffer = _normalizar_ofx(file_bytes)
     ofx = OfxParser.parse(buffer)
@@ -52,6 +59,7 @@ def parse_ofx(file_bytes: bytes, nome_conta: str, nome_arquivo: str, titular_pad
             desc = (tx.memo or tx.payee or "Lançamento OFX").strip()
             tipo = "Receita" if valor_raw > 0 else "Despesa"
             valor_abs = abs(valor_raw)
+            pagamento_fatura = tipo == "Despesa" and eh_pagamento_fatura_itau(desc)
 
             registros.append({
                 "id_transacao": gerar_hash_transacao(data_str, desc, valor_abs, nome_conta, getattr(tx, "id", "")),
@@ -62,13 +70,14 @@ def parse_ofx(file_bytes: bytes, nome_conta: str, nome_arquivo: str, titular_pad
                 "descricao": desc,
                 "valor": round(valor_abs, 2),
                 "tipo": tipo,
-                "categoria": "A Classificar",
+                "categoria": "Pagamento de fatura" if pagamento_fatura else "A Classificar",
                 "subcategoria": "Geral",
                 "arquivo_origem": nome_arquivo,
                 "origem_importacao": "OFX",
                 "chave_origem": str(getattr(tx, "id", "")),
                 "conta_origem": nome_conta,
                 "conta_bancaria_id": _identidade_conta_ofx(account),
+                "status_conciliacao": "Pagamento identificado" if pagamento_fatura else "",
             })
 
     return pd.DataFrame(registros)

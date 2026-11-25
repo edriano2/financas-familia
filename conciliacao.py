@@ -212,8 +212,77 @@ def planejar_importacao(existentes, novos, cartoes):
     return plano
 
 
+def conflitos_de_vinculo(plano, escolhas=None):
+    """Identifica todas as ocorrências que apontam ao mesmo registro do histórico."""
+    escolhas = escolhas or {}
+    destinos = {}
+    for item in plano:
+        destino = escolhas.get(item["numero"], item["destino"])
+        if destino and destino not in ("IGNORAR", "PENDENTE", "NOVO"):
+            destinos.setdefault(destino, []).append(item)
+    return {destino: itens for destino, itens in destinos.items() if len(itens) > 1}
+
+
+def vincular_pagamentos_ofx(dados, existentes, cartoes, faturas=None):
+    from financeiro import resumo_faturas
+    df = dados.copy()
+    cartao = resolver_cartao("Master Itaú", cartoes)
+    if df.empty:
+        return df
+    for coluna in ("cartao_fatura", "mes_fatura", "status_conciliacao"):
+        if coluna not in df:
+            df[coluna] = ""
+    oficiais = faturas.fillna("") if faturas is not None else pd.DataFrame()
+    for i, r in df.iterrows():
+        if r.get("categoria") != "Pagamento de fatura" or r.get("origem_importacao") != "OFX":
+            continue
+        df.at[i, "mes_ref"] = str(r["data"])[:7]
+        df.at[i, "cartao_fatura"] = cartao
+        df.at[i, "status_conciliacao"] = "Pagamento identificado; mês a confirmar"
+        if not cartao:
+            continue
+        # Uma reimportação preserva o mês que já havia sido confirmado.
+        if not existentes.empty:
+            mesma_origem = existentes.get("ids_importacao", pd.Series("", index=existentes.index)).fillna("").map(lambda s: str(r["id_transacao"]) in str(s).split(";"))
+            anteriores = existentes[existentes["id_transacao"].astype(str).eq(str(r["id_transacao"])) | mesma_origem]
+        else:
+            anteriores = pd.DataFrame()
+        if not anteriores.empty:
+            anterior = anteriores.iloc[0]
+            if anterior.get("categoria") == "Pagamento de fatura" and anterior.get("mes_fatura"):
+                df.at[i, "mes_fatura"] = anterior["mes_fatura"]
+                df.at[i, "status_conciliacao"] = "Pagamento vinculado"
+                continue
+        candidatos = []
+        if not oficiais.empty:
+            for _, f in oficiais.iterrows():
+                if resolver_cartao(f["cartao"], cartoes) != cartao or str(f["fechamento"]) > str(r["data"]):
+                    continue
+                resumo = resumo_faturas(existentes, cartoes, f["mes_fatura"], hoje=date.fromisoformat(r["data"]), faturas=oficiais)
+                linha = resumo[resumo["cartao"].eq(cartao)].iloc[0]
+                if linha["a_pagar"] > 0 and float(r["valor"]) <= linha["a_pagar"] + .005:
+                    candidatos.append((f["mes_fatura"], linha["a_pagar"]))
+        exatos = [m for m, saldo in candidatos if abs(saldo - float(r["valor"])) < .005]
+        meses = exatos if exatos else [m for m, _ in candidatos]
+        if len(set(meses)) == 1:
+            df.at[i, "mes_fatura"] = meses[0]
+            df.at[i, "status_conciliacao"] = "Pagamento vinculado"
+    return df
+
+
+class ErroVinculoDuplicado(ValueError):
+    def __init__(self, conflitos):
+        self.conflitos = conflitos
+        itens = sorted({item["numero"] + 1 for grupo in conflitos.values() for item in grupo})
+        numeros = ", ".join(map(str, itens))
+        super().__init__(f"Vínculo duplicado nos itens {numeros} da importação. Revise as ocorrências destacadas.")
+
+
 def aplicar_plano(existentes, plano, escolhas=None):
     escolhas = escolhas or {}
+    conflitos = conflitos_de_vinculo(plano, escolhas)
+    if conflitos:
+        raise ErroVinculoDuplicado(conflitos)
     resultado = existentes.copy().fillna("").reset_index(drop=True)
     for c in EXTRAS + ["cartao_fatura", "mes_fatura"]:
         if c not in resultado:
@@ -221,7 +290,7 @@ def aplicar_plano(existentes, plano, escolhas=None):
     alterados, incluidos, alvos = 0, 0, set()
     for item in plano:
         destino = escolhas.get(item["numero"], item["destino"])
-        if item["revisar"] and item["numero"] not in escolhas:
+        if (item["revisar"] and item["numero"] not in escolhas) or destino == "PENDENTE":
             raise ValueError("Resolva as correspondências pendentes antes de gravar.")
         if destino == "IGNORAR":
             continue
@@ -250,6 +319,14 @@ def aplicar_plano(existentes, plano, escolhas=None):
             for campo in ["categoria", "subcategoria"]:
                 if str(resultado.at[idx, campo]) in ("", "A Classificar", "Geral") and r.get(campo) not in ("", "A Classificar", "Geral", None):
                     resultado.at[idx, campo] = r[campo]
+            if r.get("categoria") == "Pagamento de fatura":
+                resultado.at[idx, "categoria"] = "Pagamento de fatura"
+                resultado.at[idx, "subcategoria"] = "Geral"
+                # Atualiza a saída já importada, sem criar um crédito artificial no cartão.
+                for campo in ("cartao_fatura", "mes_fatura", "status_conciliacao"):
+                    if r.get(campo):
+                        resultado.at[idx, campo] = r[campo]
+                resultado.at[idx, "mes_ref"] = str(r["data"])[:7]
             alterados += 1
         else:
             r["ids_importacao"] = str(r["id_transacao"])

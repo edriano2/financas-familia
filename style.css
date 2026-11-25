@@ -427,3 +427,13 @@ button[kind="segmented_controlActive"] p { color: #FFFFFF !important; }
     .ff-distribuicao-head { font-size: .8rem; }
     [data-testid="stDialog"] [role="dialog"] { max-width: calc(100vw - 20px) !important; border-radius: 20px !important; }
 }
+
+/* Ocorrências em conflito ficam juntas, antes das demais revisões. */
+[class*="st-key-ff_conflito_vinculo_"] {
+    border: 2px solid #E5484D !important;
+    border-radius: 18px !important;
+    padding: 14px !important;
+    margin-bottom: 14px;
+    background: var(--mobills-card);
+}
+[class*="st-key-ff_conflito_vinculo_"] h3 { font-size: 1.02rem; color: #C2323A !important; }

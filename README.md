@@ -15,6 +15,22 @@ Exemplo: a fatura com vencimento em **11/2026** corresponde, por padrão, aos ga
 
 A tela de Cartões consulta o **mês de vencimento** e identifica ao lado o **mês dos gastos**. Na DRE, selecione o mês dos gastos; no Fluxo de Caixa, a saída entra quando houver o pagamento efetivo. Fechar a conciliação não registra automaticamente um pagamento.
 
+## Correspondências atualizadas e conflitos em destaque
+
+A cada troca de correspondência, a prévia é recalculada: contadores de Novos, Correspondentes, Revisar e Ignorados, situação de cada item, destino escolhido e possibilidade de confirmar. As decisões já feitas são preservadas ao revisar outros itens ou sair e voltar à tela. A gravação no Google Sheets continua dependendo de Confirmar importação e conciliação.
+
+Se dois ou mais itens apontarem ao mesmo lançamento, eles aparecem juntos em um bloco vermelho antes das demais revisões. O bloco mostra os números dos itens, suas descrições, datas e valores e o lançamento do histórico que está sendo repetido. Os mesmos itens ficam destacados na tabela completa. Os números são da lista importada, não das linhas físicas do PDF ou CSV.
+
+O vínculo automático também pode ser corrigido no bloco de conflito. Quando a duplicidade é resolvida, os destaques e os contadores são atualizados. Analisar novamente o arquivo inicia uma nova revisão; apenas trocar uma correspondência não apaga as escolhas anteriores.
+
+## Pagamentos da fatura Itaú no OFX
+
+Débitos com os históricos **FATURA PAGA PERSONNALITE**, **FATURA PERSON MC BLACK** e **PERS BLACK 3619-7399** são reconhecidos como Pagamento de fatura. Variações de caixa, acentos e espaços são aceitas.
+
+A saída fica no Fluxo de Caixa e não é repetida como uma despesa na DRE. Quando o Master Itaú estiver cadastrado, o pagamento recompõe seu limite. O mês pago é vinculado automaticamente quando houver uma fatura conhecida e uma correspondência clara; caso contrário, o app pede conferência do mês em Cartões → Vincular pagamento bancário já importado.
+
+Se o OFX já tiver sido importado com outra categoria, reimporte o arquivo e confirme a conciliação. O registro existente é atualizado, sem gerar outra saída bancária nem um crédito artificial no cartão.
+
 ## Instalação e atualização
 
 ```powershell
@@ -115,7 +131,7 @@ O app usa a barra do Streamlit em modo mínimo e injeta a ocultação dos contro
 ## Verificação técnica
 
 ```powershell
-python -m unittest -v test_financeiro test_conciliacao test_relatorios_ptbr test_interface test_inicializacao
+python -m unittest -v test_financeiro test_conciliacao test_relatorios_ptbr test_interface test_inicializacao test_conflitos_vinculo test_pagamentos_ofx
 python -m compileall -q .
 ```
 

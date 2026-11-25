@@ -4,7 +4,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 from conciliacao import (ler_fatura_itau, padronizar_importacao, planejar_importacao,
-                         aplicar_plano, FATURA_COLUNAS)
+                         aplicar_plano, FATURA_COLUNAS, conflitos_de_vinculo, ErroVinculoDuplicado, vincular_pagamentos_ofx)
 from financeiro import agrupar_cartoes, resolver_cartao, hoje_local, mudar_mes
 from datetime import date
 from ptbr import data_br, mes_br, moeda_br, tabela_br
@@ -15,7 +15,7 @@ def assinatura(df):
     return hashlib.sha256(df.fillna("").astype(str).to_csv(index=False).encode()).hexdigest()
 
 
-def preparar_arquivo(conteudo, nome, existentes, cartoes, regras, conta="Conta Itaú", cartao=""):
+def preparar_arquivo(conteudo, nome, existentes, cartoes, regras, conta="Conta Itaú", cartao="", faturas=None):
     ext = Path(nome).suffix.lower()
     fatura = None
     if ext == ".csv":
@@ -32,6 +32,7 @@ def preparar_arquivo(conteudo, nome, existentes, cartoes, regras, conta="Conta I
         raise ValueError("Selecione CSV Multibanco, OFX ou PDF de fatura Itaú.")
     dados = padronizar_importacao(dados, cartoes, cartao)
     dados = aplicar_regras_classificacao(dados, regras)
+    dados = vincular_pagamentos_ofx(dados, existentes, cartoes, faturas)
     nao_cadastrados = [c for c in dados.get("conta", []) if "master" in str(c).lower() and not resolver_cartao(c, cartoes)]
     if nao_cadastrados:
         raise ValueError("Selecione o cartão Itaú que receberá as compras Mastercard do CSV.")
@@ -59,17 +60,23 @@ def tela_importacao(existentes, cartoes, regras, ocultar=False):
                                  carregar_faturas, upload_arquivo_drive)
     st.subheader("Importar e conciliar")
     st.caption("Durante o mês: envie o CSV Multibanco completo quantas vezes precisar. Depois: envie o PDF da fatura Itaú para conferir as compras e parcelas. Use OFX para complementar a conta corrente.")
-    conta = st.text_input("Nome da conta do OFX", value="Conta Itaú", key="import_conta")
+    etapa_anterior = st.session_state.get("importacao_analisada") or {}
+    conta = st.text_input("Nome da conta do OFX", value=etapa_anterior.get("conta", "Conta Itaú"), key="import_conta")
     configs = agrupar_cartoes(cartoes)
     opcoes = configs["cartao"].tolist() if not configs.empty else []
-    cartao = st.selectbox("Cartão Itaú para o CSV e a fatura PDF", opcoes, key="import_cartao") if opcoes else ""
+    selecao_cartao = {} if "import_cartao" in st.session_state else {"index": opcoes.index(etapa_anterior["cartao"]) if etapa_anterior.get("cartao") in opcoes else 0}
+    cartao = st.selectbox("Cartão Itaú para o CSV e a fatura PDF", opcoes, key="import_cartao", **selecao_cartao) if opcoes else ""
     if not opcoes:
         st.info("Cadastre o cartão em Mais → Cartões para importar compras ou faturas. OFX de conta corrente pode ser importado normalmente.")
     arquivo = st.file_uploader("CSV Multibanco, OFX conta corrente ou PDF fatura Itaú", type=["csv", "ofx", "pdf"], key="import_arquivo")
     if arquivo and st.button("Analisar arquivo", type="primary", key="analisar_importacao", width="stretch"):
         st.session_state.pop("importacao_analisada", None)
+        prefixo = "revisar_" + hashlib.sha256(arquivo.getvalue()).hexdigest()[:12] + "_"
+        for chave_antiga in list(st.session_state):
+            if str(chave_antiga).startswith(prefixo):
+                del st.session_state[chave_antiga]
         try:
-            st.session_state["importacao_analisada"] = preparar_arquivo(arquivo.getvalue(), arquivo.name, existentes, cartoes, regras, conta, cartao)
+            st.session_state["importacao_analisada"] = preparar_arquivo(arquivo.getvalue(), arquivo.name, existentes, cartoes, regras, conta, cartao, st.session_state.get("faturas_conciliadas"))
         except Exception as erro:
             st.error(f"Não foi possível preparar a importação: {erro}")
     analise = st.session_state.get("importacao_analisada")
@@ -83,11 +90,8 @@ def tela_importacao(existentes, cartoes, regras, ocultar=False):
         st.info("A conta ou o cartão selecionado mudou. Analise o arquivo novamente.")
         return
     plano = analise["plano"]
-    qtd_revisao = sum(i["revisar"] for i in plano)
-    with st.container(horizontal=True):
-        st.metric("Novos", sum(not i["destino"] and not i["revisar"] for i in plano))
-        st.metric("Correspondentes", sum(bool(i["destino"]) for i in plano))
-        st.metric("Revisar", qtd_revisao)
+    resumo_atual = st.empty()
+    aviso_pagamentos = st.empty()
     fatura = analise["fatura"]
     if fatura:
         from telas_financeiras import brl
@@ -110,37 +114,117 @@ def tela_importacao(existentes, cartoes, regras, ocultar=False):
         st.success(f"Gastos de {mes_br(competencia)} · Fatura com vencimento em {data_br(fatura['vencimento'])} · Total {brl(fatura['total_fatura'], ocultar)}.")
         st.caption("O padrão é o mês anterior ao vencimento. Confira a competência acima: ela define a DRE e o mês dos gastos, sem alterar o vencimento nem a data original das compras. As parcelas futuras seguem os meses seguintes.")
         st.caption("O pagamento da fatura anterior mostrado no PDF não gera um novo débito. Vincule o pagamento real importado no CSV/OFX na tela de Cartões.")
-    escolhas = {}
-    antigos = existentes.fillna("").set_index("id_transacao", drop=False)
+    arquivo_id = hashlib.sha256(analise["conteudo"]).hexdigest()[:12]
+    def chave_correspondencia(item):
+        return f"revisar_{arquivo_id}_{item['numero']}"
+
+    escolhas = dict(analise.get("escolhas", {}))
     for item in plano:
+        chave = chave_correspondencia(item)
+        if chave in st.session_state:
+            valor = st.session_state[chave]
+            escolhas[item["numero"]] = "" if valor == "NOVO" else valor
+    conflitos = conflitos_de_vinculo(plano, escolhas)
+    itens_conflitantes = {i["numero"] for grupo in conflitos.values() for i in grupo}
+    antigos = existentes.fillna("").set_index("id_transacao", drop=False)
+
+    def renderizar_correspondencia(item, destacado=False):
+        r = item["registro"]
+        numero = item["numero"] + 1
+        texto = f"Item {numero} · {data_br(r['data'])} · {r['descricao']}"
+        if destacado:
+            st.error(texto, icon=":material/link_off:")
+        else:
+            st.markdown(f"**{texto}**")
+        st.caption(f"{r['conta']} · {moeda_br(r['valor'], ocultar)} · Fatura {mes_br(r.get('mes_fatura', ''))}")
         if not item["revisar"]:
+            st.caption("Esta linha tinha um vínculo automático. Você pode corrigi-lo aqui.")
+        opcoes_match = list(dict.fromkeys(["PENDENTE", *([item["destino"]] if item["destino"] else []), *item["candidatos"], "NOVO", "IGNORAR"]))
+        def rotulo(valor):
+            if valor == "PENDENTE":
+                return "Escolha como tratar este item"
+            if valor == "NOVO":
+                return "É uma operação diferente: incluir nova"
+            if valor == "IGNORAR":
+                return "Ignorar este item do arquivo"
+            a = antigos.loc[valor]
+            return f"Vincular: {data_br(a['data'])} · {a['descricao']} · {moeda_br(a['valor'], ocultar)}"
+        chave = chave_correspondencia(item)
+        if chave in st.session_state and st.session_state[chave] not in opcoes_match:
+            st.session_state[chave] = "PENDENTE"
+        if item["numero"] in escolhas:
+            anterior = "NOVO" if escolhas[item["numero"]] == "" else escolhas[item["numero"]]
+        else:
+            anterior = item["destino"] or "PENDENTE"
+        if anterior not in opcoes_match:
+            anterior = "PENDENTE"
+        kwargs = {} if chave in st.session_state else {"index": opcoes_match.index(anterior)}
+        escolha = st.selectbox(f"Correspondência do item {numero}", opcoes_match, format_func=rotulo, key=chave, **kwargs)
+        escolhas[item["numero"]] = "" if escolha == "NOVO" else escolha
+
+    if conflitos:
+        destino_texto = "lançamento do histórico" if len(conflitos) == 1 else "lançamentos do histórico"
+        st.error(f"{len(itens_conflitantes)} itens têm vínculos duplicados em {len(conflitos)} {destino_texto}. Corrija os destaques abaixo para continuar.", icon=":material/error:")
+        st.caption("Os números identificam os itens na lista importada e na prévia abaixo.")
+        for destino, grupo in conflitos.items():
+            with st.container(border=True, key=f"ff_conflito_vinculo_{hashlib.sha256(str(destino).encode()).hexdigest()[:12]}"):
+                numeros = ", ".join(str(i["numero"] + 1) for i in grupo)
+                st.markdown(f"### Vínculo duplicado · itens {numeros}")
+                if destino in antigos.index:
+                    alvo = antigos.loc[destino]
+                    st.markdown("**Ambos apontam para este lançamento:**" if len(grupo) == 2 else "**Todos apontam para este lançamento:**")
+                    st.write(f"{data_br(alvo['data'])} · {alvo['descricao']} · {moeda_br(alvo['valor'], ocultar)} · {alvo['conta']}")
+                st.caption("Mantenha somente uma correspondência para esse lançamento. Nos outros itens, escolha outro lançamento, inclua como nova operação ou ignore a linha após conferir.")
+                for item in grupo:
+                    renderizar_correspondencia(item, destacado=True)
+    for item in plano:
+        if item["numero"] in itens_conflitantes:
+            continue
+        if not item["revisar"] and item["numero"] not in escolhas and chave_correspondencia(item) not in st.session_state:
             continue
         r = item["registro"]
-        with st.expander(f"Revisar: {data_br(r['data'])} · {r['descricao']}", expanded=True):
-            from telas_financeiras import brl
-            st.write(f"{r['conta']} · {brl(r['valor'], ocultar)} · Fatura {mes_br(r.get('mes_fatura', ''))}")
-            opcoes_match = ["PENDENTE", *item["candidatos"], "NOVO", "IGNORAR"]
-            def rotulo(valor):
-                if valor == "PENDENTE":
-                    return "Escolha como tratar esta linha"
-                if valor == "NOVO":
-                    return "É uma operação diferente: incluir nova"
-                if valor == "IGNORAR":
-                    return "Ignorar esta linha do arquivo"
-                a = antigos.loc[valor]
-                return f"Vincular: {data_br(a['data'])} · {a['descricao']} · {brl(a['valor'], ocultar)}"
-            escolha = st.selectbox("Correspondência", opcoes_match, format_func=rotulo,
-                                    key=f"revisar_{hashlib.sha256(analise['conteudo']).hexdigest()[:12]}_{item['numero']}")
-            if escolha != "PENDENTE":
-                escolhas[item["numero"]] = "" if escolha == "NOVO" else escolha
+        with st.expander(f"Item {item['numero'] + 1} · {data_br(r['data'])} · {r['descricao']}", expanded=True):
+            renderizar_correspondencia(item)
+    # A prévia é sempre derivada das escolhas atuais, nunca das sugestões originais.
+    analise["escolhas"] = dict(escolhas)
+    conflitos = conflitos_de_vinculo(plano, escolhas)
+    itens_conflitantes = {i["numero"] for grupo in conflitos.values() for i in grupo}
+    estados = {}
+    for item in plano:
+        n = item["numero"]
+        destino = escolhas.get(n, item["destino"])
+        if n in itens_conflitantes:
+            situacao = "Vínculo duplicado"
+        elif destino == "PENDENTE" or (item["revisar"] and n not in escolhas):
+            situacao = "Aguardando escolha"
+        elif destino == "IGNORAR":
+            situacao = "Ignorado"
+        elif destino:
+            situacao = "Vinculado ao histórico"
+        else:
+            situacao = "Incluir como novo"
+        estados[n] = (situacao, destino)
+    pagamentos_pendentes = [i for i in plano if i["registro"].get("categoria") == "Pagamento de fatura" and not i["registro"].get("mes_fatura") and estados[i["numero"]][0] != "Ignorado"]
+    if pagamentos_pendentes:
+        numeros_pagamentos = ", ".join(str(i["numero"] + 1) for i in pagamentos_pendentes)
+        aviso_pagamentos.warning(f"Pagamento de fatura reconhecido nos itens {numeros_pagamentos}. O mês pago não está confirmado. Após importar, confira o vínculo em Cartões → Vincular pagamento bancário já importado.")
+    with resumo_atual.container():
+        with st.container(horizontal=True):
+            st.metric("Novos", sum(s[0] == "Incluir como novo" for s in estados.values()))
+            st.metric("Correspondentes", sum(s[0] == "Vinculado ao histórico" for s in estados.values()))
+            st.metric("Revisar", sum(s[0] in ("Vínculo duplicado", "Aguardando escolha") for s in estados.values()))
+            st.metric("Ignorados", sum(s[0] == "Ignorado" for s in estados.values()))
+        st.caption("Prévia atualizada a cada escolha. As decisões anteriores são mantidas até confirmar ou analisar novamente o arquivo.")
     with st.expander("Ver todas as linhas e correspondências"):
-        tabela = pd.DataFrame([dict(Data=i["registro"]["data"], Conta=i["registro"]["conta"],
+        tabela = pd.DataFrame([dict(Item=i["numero"] + 1, Data=i["registro"]["data"], Conta=i["registro"]["conta"],
             Descrição=i["registro"]["descricao"], Valor=i["registro"]["valor"],
-            Fatura=i["registro"].get("mes_fatura", ""), Competência=i["registro"].get("mes_ref", ""), Situação=i["motivo"], Destino=i["destino"]) for i in plano])
+            Fatura=i["registro"].get("mes_fatura", ""), Competência=i["registro"].get("mes_ref", ""), Situação=estados[i["numero"]][0],
+            Correspondência=(str(antigos.loc[estados[i["numero"]][1], "descricao"]) if estados[i["numero"]][1] in antigos.index else "—")) for i in plano])
         tabela = tabela_br(tabela, dinheiro=["Valor"], datas=["Data"], meses=["Fatura", "Competência"])
         if ocultar:
             tabela["Valor"] = "••••"
-        st.dataframe(tabela, hide_index=True, width="stretch")
+        destaque = tabela.style.apply(lambda r: ["background-color: #FDE8EA; color: #9B1C31; font-weight: 700" if r["Item"] - 1 in itens_conflitantes else "" for _ in r], axis=1)
+        st.dataframe(destaque, hide_index=True, width="stretch")
     try:
         proposta, novos, vinculados = aplicar_plano(existentes, plano, escolhas)
         pronto = True
@@ -152,7 +236,8 @@ def tela_importacao(existentes, cartoes, regras, ocultar=False):
             elif pendencias:
                 st.warning(f"Há {pendencias} compra(s) provisória(s) nesse mês que não constam no PDF. A fatura pode ser importada, mas a conclusão do mês exigirá revisar essas compras em Cartões.")
     except ValueError as erro:
-        st.info(str(erro))
+        if not isinstance(erro, ErroVinculoDuplicado):
+            st.info(str(erro))
         pronto = False
     if st.button("Confirmar importação e conciliação", key="confirmar_importacao", disabled=not pronto, type="primary", width="stretch"):
         try:
