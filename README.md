@@ -2,6 +2,20 @@
 
 Aplicativo Streamlit com Google Sheets e Drive. Esta atualização foi validada com os padrões fornecidos: CSV Multibanco, OFX Itaú de conta corrente e PDF de fatura Itaú em duas colunas. Os arquivos particulares não acompanham o ZIP.
 
+## Atualização de 25/11/2026: conciliação e acompanhamento do cartão
+
+- As correspondências são exclusivas: um lançamento do histórico já associado deixa de aparecer nas outras escolhas. As decisões são preservadas ao atualizar a tela; itens resolvidos recebem ✓. O botão de confirmação depende também da conferência do total da fatura, com eventual diferença informada na tela.
+- Início organizado em Orçamento do mês, Onde você mais gastou, Últimas movimentações e Faturas do mês de vencimento. Últimos gastos reúne contas e cartões, com filtro de origem; pagamentos de fatura e parcelas previstas ficam fora dessa lista.
+- Faturas mostram a identidade do banco. O logo BB fornecido está em `assets/bb.png` e é usado também no extrato e nos detalhes dos relatórios.
+- Filtros financeiros agrupam Contas BB, Contas Itaú e Cartões Itaú. O limite dos cartões adicionais não é somado em duplicidade.
+- Em Análises, toque na barra de categoria ou conta, ou use o seletor, para consultar data, banco, descrição e valor. Selecione uma linha e use Editar lançamento selecionado para classificar ou dividir a compra original.
+- Planejamento permite revisar os gastos do mês e editar lançamentos, com prioridade inicial para A Classificar. As metas continuam editáveis na mesma tela.
+- Na janela do lançamento, expanda Cadastrar nova categoria ou subcategoria. Cadastrar e selecionar cria o cadastro e mantém o editor aberto; salve o lançamento para aplicar a escolha.
+- DRE permite expandir grupo → categoria → conta → lançamentos no próprio relatório. Fluxo de Caixa permite tocar no ponto de saldo ou barra para abrir o resumo e usar Ver lançamentos deste período, inclusive no celular.
+- Mais tem opções alinhadas à esquerda, ícones roxos e entradas separadas para DRE, Fluxo de Caixa e Usuários cadastrados e acessos. A gestão de usuários exige perfil Administrador. A saudação usa o fuso America/Sao_Paulo e os valores dos cards ficam à direita.
+
+Validação: 86 testes automatizados; verificações adicionais de inicialização, relatórios e novos fluxos após os ajustes finais. Interface conferida em navegador com dados simulados, sem usar os Secrets ou alterar a planilha real.
+
 ## Interface, relatórios e padrão brasileiro
 
 - **Editar no card:** não é preciso trocar de tela ou procurar o lançamento em outra lista. Categoria, subcategoria, divisão e exclusão ficam na janela da própria operação. Cancelar não grava alterações.

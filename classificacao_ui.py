@@ -8,6 +8,7 @@ from ptbr import moeda_br, numero_br, data_br, tabela_br
 
 def _fechar_edicao():
     st.session_state.pop("edicao_aberta_id", None)
+    st.session_state.pop("edicao_origem", None)
 
 
 def _concluir_edicao():
@@ -31,6 +32,34 @@ def tela_editar_lancamento(visiveis, todos, mapa, rateios, ocultar=False, tid=No
         st.session_state["acao_editar_lancamento"] = "Categoria"
         st.session_state["edicao_lancamento_atual"] = tid
     transacao = todos[todos["id_transacao"].astype(str).eq(tid)].iloc[0]
+    mapa = {c: list(subs) for c, subs in mapa.items()}
+    atual_cat, atual_sub = str(transacao["categoria"]), str(transacao["subcategoria"])
+    if atual_sub not in mapa.setdefault(atual_cat, []):
+        mapa[atual_cat].append(atual_sub)
+    with st.expander("Cadastrar nova categoria ou subcategoria", icon=":material/add_circle:"):
+        modo_novo = st.segmented_control("Cadastro", ["Nova categoria", "Nova subcategoria"], default="Nova categoria", key=f"cad_modo_{tid}")
+        if modo_novo == "Nova subcategoria":
+            cat_nova = st.selectbox("Categoria da subcategoria", list(mapa), key=f"cad_categoria_pai_{tid}")
+        else:
+            cat_nova = st.text_input("Nome da nova categoria", key=f"cad_categoria_{tid}")
+        sub_nova = st.text_input("Nome da subcategoria", value="Geral" if modo_novo != "Nova subcategoria" else "", key=f"cad_subcategoria_{tid}")
+        if st.button("Cadastrar e selecionar", key=f"cad_salvar_{tid}", type="primary"):
+            cat_nova, sub_nova = cat_nova.strip(), sub_nova.strip() or "Geral"
+            if not cat_nova:
+                st.error("Informe o nome da categoria.")
+            elif sub_nova in mapa.get(cat_nova, []):
+                st.info("Essa categoria e subcategoria já estão cadastradas.")
+            else:
+                from google_services import adicionar_categoria_subcategoria
+                adicionar_categoria_subcategoria(cat_nova, sub_nova, transacao["tipo"])
+                st.session_state["categoria_recente_edicao"] = (tid, cat_nova, sub_nova)
+                st.session_state["feedback_operacao"] = "Cadastro concluído. Salve o lançamento para aplicar a categoria selecionada."
+                st.rerun()
+    recente = st.session_state.get("categoria_recente_edicao")
+    if recente and recente[0] == tid and recente[1] in mapa and recente[2] in mapa[recente[1]]:
+        st.session_state[f"edit_categoria_{tid}"] = recente[1]
+        st.session_state[f"edit_subcategoria_{tid}_{recente[1]}"] = recente[2]
+        st.session_state.pop("categoria_recente_edicao", None)
     partes_atuais = rateios[rateios["id_transacao"].astype(str).eq(tid)] if not rateios.empty else pd.DataFrame(columns=RATEIO_COLUNAS)
     st.caption("Editar a classificação mantém a compra, a data, o valor e os vínculos da conciliação.")
     aba = st.segmented_control("Ação no lançamento", ["Categoria", "Dividir lançamento", "Excluir"], key="acao_editar_lancamento")

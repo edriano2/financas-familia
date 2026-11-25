@@ -123,6 +123,10 @@ def gerar_hash_senha(senha: str) -> str:
 
 
 def inferir_instituicao_por_nome(nome: str) -> str:
+    from bancos import instituicao
+    reconhecida = instituicao(nome)
+    if reconhecida != "Outro":
+        return reconhecida
     txt = str(nome).lower().strip()
     if "itaú" in txt or "itau" in txt or "personalit" in txt:
         return "Itaú"

@@ -5,6 +5,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from ptbr import moeda_br, numero_br, percentual_br, data_br, mes_br, tabela_br, entrada_moeda
 from financeiro import fluxo_caixa
+from detalhes_ui import detalhes_lancamentos
 from relatorios import detalhar_dre, serie_caixa, GRUPOS_GASTOS, grupo_sugerido
 
 
@@ -67,7 +68,9 @@ def tela_relatorios_profissional(lancamentos, cartoes, mes, ocultar=False):
     rateios = st.session_state.get("rateios_financeiros")
     grupos_salvos = st.session_state.get("grupos_gastos", pd.DataFrame(columns=["categoria", "grupo"]))
     mapa = dict(zip(grupos_salvos["categoria"], grupos_salvos["grupo"]))
-    modo = st.segmented_control("Relatório", ["DRE", "Fluxo de Caixa"], default="DRE", key="tipo_relatorio")
+    if "tipo_relatorio" not in st.session_state:
+        st.session_state["tipo_relatorio"] = "DRE"
+    modo = st.segmented_control("Relatório", ["DRE", "Fluxo de Caixa"], key="tipo_relatorio")
     st.caption(mes_br(mes, extenso=True))
     if modo != "Fluxo de Caixa":
         dados = detalhar_dre(lancamentos, cartoes, mes, rateios, mapa)
@@ -76,17 +79,26 @@ def tela_relatorios_profissional(lancamentos, cartoes, mes, ocultar=False):
                                 ("resultado", "Sobra do mês" if dados["sobra"] >= 0 else "Falta no mês", dados["sobra"], "verde" if dados["sobra"] >= 0 else "vermelho")], ocultar)
         st.markdown("**Como sua renda foi distribuída**")
         st.caption("Cada barra mostra a parcela da renda usada pelo grupo. A sobra é o resultado do mês; ela não representa uma aplicação já realizada.")
-        st.markdown(html_distribuicao(dados, ocultar), unsafe_allow_html=True)
         if dados["renda"] <= 0:
             st.info("Sem renda registrada neste mês: os valores dos gastos continuam disponíveis, mas os percentuais da renda não se aplicam.")
-        for grupo in GRUPOS_GASTOS:
+        for pos_grupo, grupo in enumerate(GRUPOS_GASTOS):
             detalhe = dados["detalhe"][dados["detalhe"]["Grupo"].eq(grupo)].copy()
             total = detalhe["Despesa líquida"].sum()
-            with st.expander(f"{grupo} · {moeda_br(total, ocultar)}"):
-                if detalhe.empty:
-                    st.caption("Nenhum gasto neste grupo no período.")
-                elif not ocultar:
-                    st.dataframe(tabela_br(detalhe[["categoria", "Despesa líquida"]].rename(columns={"categoria": "Categoria"}), dinheiro=["Despesa líquida"]), hide_index=True, width="stretch")
+            percentual = total / dados["renda"] * 100 if dados["renda"] > 0 else 0.
+            with st.container(key=f"ff_dre_grupo_{pos_grupo}"):
+                with st.expander(f"{grupo} · {moeda_br(total, ocultar)}"):
+                    recorte = dados["lancamentos"][dados["lancamentos"]["Grupo"].eq(grupo)]
+                    if recorte.empty:
+                        st.caption("Nenhum gasto neste grupo no período.")
+                    elif not ocultar:
+                        for categoria, partes_cat in recorte.groupby("categoria", sort=True):
+                            with st.expander(f"{categoria} · {moeda_br(partes_cat['Despesa líquida'].sum())}"):
+                                for conta, partes_conta in partes_cat.groupby("_grupo_conta", sort=True):
+                                    with st.expander(f"{conta} · {moeda_br(partes_conta['Despesa líquida'].sum())}"):
+                                        detalhes_lancamentos(partes_conta, f"dre_{mes}_{grupo}_{categoria}_{conta}", ocultar)
+                st.progress(min(1., max(0., percentual/100)))
+                st.caption(percentual_br(percentual) + " da renda" if dados["renda"] > 0 else "Sem renda registrada")
+        st.markdown(html_distribuicao({**dados, "grupos": dados["grupos"].iloc[:0]}, ocultar), unsafe_allow_html=True)
         with st.expander("Entenda este resultado"):
             st.write("Receitas operacionais menos gastos do mês. As compras do cartão entram na competência dos gastos, e o pagamento da fatura fica no Fluxo de Caixa. Estornos reduzem despesas. Transferências e resgates não aumentam a renda operacional.")
         if st.session_state.get("perfil_usuario_logado") != "Visualizador":
@@ -123,7 +135,9 @@ def tela_relatorios_profissional(lancamentos, cartoes, mes, ocultar=False):
         frequencia = st.segmented_control("Visão do caixa", ["Por semana", "Por dia"], default="Por semana", key="frequencia_fc")
         serie = serie_caixa(diario, movimentos, semanal=frequencia != "Por dia")
         if not ocultar:
-            st.plotly_chart(figura_caixa(serie, st.session_state.get("modo_escuro_mobills", False)), width="stretch", config={"displayModeBar": False, "scrollZoom": False})
+            fig = figura_caixa(serie, st.session_state.get("modo_escuro_mobills", False))
+            fig.update_layout(clickmode="event+select")
+            estado_fc = st.plotly_chart(fig, width="stretch", key=f"fc_grafico_{mes}_{frequencia}", on_select="rerun", selection_mode="points", config={"displayModeBar": False, "scrollZoom": False})
         else:
             st.info("Ative a exibição de valores para consultar o gráfico do caixa.")
         st.caption("Barras verdes: entradas. Barras vermelhas: saídas. Linha roxa: saldo no fim de cada dia ou semana. O caixa considera a data do débito ou crédito; a compra no cartão entra quando a fatura é paga.")
@@ -133,9 +147,29 @@ def tela_relatorios_profissional(lancamentos, cartoes, mes, ocultar=False):
         if movimentos.empty:
             st.info("Sem movimentos bancários neste mês. O saldo permanece igual ao saldo inicial.")
         if not ocultar:
-            for _, r in serie.iterrows():
-                with st.expander(f"{r['Período']} · {data_br(r['Início'])} a {data_br(r['Fim'])}"):
-                    st.write(f"Entrou {moeda_br(r['Entradas'])} · Saiu {moeda_br(r['Saídas'])} · Saldo {moeda_br(r['Saldo'])}")
+            contexto = f"fc_{mes}_{frequencia}"
+            chave_periodo = contexto + "_periodo"
+            pontos = estado_fc.get("selection", {}).get("points", [])
+            if pontos:
+                ponto = pontos[-1]
+                indice = ponto.get("point_index", ponto.get("point_number", -1))
+                token = (ponto.get("curve_number"), indice)
+                if isinstance(indice, int) and 0 <= indice < len(serie) and st.session_state.get(contexto + "_ultimo_ponto") != token:
+                    st.session_state[chave_periodo] = indice
+                    st.session_state[contexto + "_ultimo_ponto"] = token
+            st.caption("Toque em um ponto ou barra para abrir o resumo. Depois use Ver lançamentos para detalhar; no celular não é necessário dar dois toques.")
+            escolhido = st.selectbox("Período para detalhar", list(range(len(serie))), index=None,
+                                    format_func=lambda i: f"{serie.iloc[i]['Período']} · {data_br(serie.iloc[i]['Início'])} a {data_br(serie.iloc[i]['Fim'])}", key=chave_periodo)
+            if escolhido is not None:
+                r = serie.iloc[escolhido]
+                with st.container(border=True):
+                    st.markdown(f"**{r['Período']} · {data_br(r['Início'])} a {data_br(r['Fim'])}**")
+                    st.markdown('<div class="ff-caixa-resumo">' + ''.join(f'<div><span>{titulo}</span><strong>{moeda_br(r[campo])}</strong></div>' for titulo, campo in [('Entrou', 'Entradas'), ('Saiu', 'Saídas'), ('Saldo', 'Saldo')]) + '</div>', unsafe_allow_html=True)
+                    if st.button("Ver lançamentos deste período", icon=":material/receipt_long:", key=contexto + "_abrir"):
+                        st.session_state[contexto + "_mostrar"] = True
+                    if st.session_state.get(contexto + "_mostrar"):
+                        filtro = movimentos[(movimentos["_data"] >= r["Início"]) & (movimentos["_data"] <= r["Fim"])]
+                        detalhes_lancamentos(filtro, contexto + "_" + str(escolhido), ocultar)
             with st.expander("Movimentação por conta"):
                 tabela = movimentos.groupby("_grupo_conta", as_index=False)["_sinal"].sum().rename(columns={"_grupo_conta": "Conta", "_sinal": "Movimento líquido"})
                 st.dataframe(tabela_br(tabela, dinheiro=["Movimento líquido"]), hide_index=True, width="stretch")

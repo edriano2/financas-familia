@@ -119,11 +119,24 @@ def tela_importacao(existentes, cartoes, regras, ocultar=False):
         return f"revisar_{arquivo_id}_{item['numero']}"
 
     escolhas = dict(analise.get("escolhas", {}))
-    for item in plano:
-        chave = chave_correspondencia(item)
-        if chave in st.session_state:
-            valor = st.session_state[chave]
-            escolhas[item["numero"]] = "" if valor == "NOVO" else valor
+    # Migra as escolhas antigas uma única vez. Daqui em diante, somente o callback
+    # atualiza a decisão: mudanças na lista de opções não restauram valores antigos.
+    if not analise.get("selecao_exclusiva"):
+        for item in plano:
+            chave = chave_correspondencia(item)
+            if chave in st.session_state and item["numero"] not in escolhas:
+                valor = st.session_state[chave]
+                escolhas[item["numero"]] = "" if valor == "NOVO" else valor
+        analise["escolhas"] = dict(escolhas)
+        analise["selecao_exclusiva"] = True
+
+    def registrar_escolha(numero, chave):
+        etapa = st.session_state.get("importacao_analisada")
+        if etapa is None:
+            return
+        valor = st.session_state[chave]
+        etapa.setdefault("escolhas", {})[numero] = "" if valor == "NOVO" else valor
+
     conflitos = conflitos_de_vinculo(plano, escolhas)
     itens_conflitantes = {i["numero"] for grupo in conflitos.values() for i in grupo}
     antigos = existentes.fillna("").set_index("id_transacao", drop=False)
@@ -139,7 +152,10 @@ def tela_importacao(existentes, cartoes, regras, ocultar=False):
         st.caption(f"{r['conta']} · {moeda_br(r['valor'], ocultar)} · Fatura {mes_br(r.get('mes_fatura', ''))}")
         if not item["revisar"]:
             st.caption("Esta linha tinha um vínculo automático. Você pode corrigi-lo aqui.")
-        opcoes_match = list(dict.fromkeys(["PENDENTE", *([item["destino"]] if item["destino"] else []), *item["candidatos"], "NOVO", "IGNORAR"]))
+        atual = escolhas.get(item["numero"], item["destino"] or "PENDENTE")
+        ocupados = {escolhas.get(i["numero"], i["destino"]) for i in plano if i["numero"] != item["numero"]}
+        candidatos_livres = [d for d in dict.fromkeys([item["destino"], *item["candidatos"]]) if d and (d not in ocupados or d == atual)]
+        opcoes_match = ["PENDENTE", *candidatos_livres, "NOVO", "IGNORAR"]
         def rotulo(valor):
             if valor == "PENDENTE":
                 return "Escolha como tratar este item"
@@ -150,17 +166,20 @@ def tela_importacao(existentes, cartoes, regras, ocultar=False):
             a = antigos.loc[valor]
             return f"Vincular: {data_br(a['data'])} · {a['descricao']} · {moeda_br(a['valor'], ocultar)}"
         chave = chave_correspondencia(item)
-        if chave in st.session_state and st.session_state[chave] not in opcoes_match:
-            st.session_state[chave] = "PENDENTE"
-        if item["numero"] in escolhas:
-            anterior = "NOVO" if escolhas[item["numero"]] == "" else escolhas[item["numero"]]
-        else:
-            anterior = item["destino"] or "PENDENTE"
+        anterior = "NOVO" if atual == "" else atual
         if anterior not in opcoes_match:
             anterior = "PENDENTE"
-        kwargs = {} if chave in st.session_state else {"index": opcoes_match.index(anterior)}
-        escolha = st.selectbox(f"Correspondência do item {numero}", opcoes_match, format_func=rotulo, key=chave, **kwargs)
-        escolhas[item["numero"]] = "" if escolha == "NOVO" else escolha
+            escolhas[item["numero"]] = "PENDENTE"
+            analise.setdefault("escolhas", {})[item["numero"]] = "PENDENTE"
+        if chave not in st.session_state or st.session_state[chave] != anterior:
+            st.session_state[chave] = anterior
+        st.selectbox(f"Correspondência do item {numero}", opcoes_match, format_func=rotulo, key=chave,
+                     on_change=registrar_escolha, args=(item["numero"], chave))
+        resolvido = atual not in ("PENDENTE", None) and (bool(atual) or item["numero"] in escolhas) and item["numero"] not in itens_conflitantes
+        if resolvido:
+            st.success("✓ Item resolvido. Esta decisão será usada na confirmação.")
+        elif not candidatos_livres:
+            st.caption("Todos os candidatos desta linha já foram usados. Confira se é outra operação ou se deve ignorar o item.")
 
     if conflitos:
         destino_texto = "lançamento do histórico" if len(conflitos) == 1 else "lançamentos do histórico"
@@ -183,7 +202,10 @@ def tela_importacao(existentes, cartoes, regras, ocultar=False):
         if not item["revisar"] and item["numero"] not in escolhas and chave_correspondencia(item) not in st.session_state:
             continue
         r = item["registro"]
-        with st.expander(f"Item {item['numero'] + 1} · {data_br(r['data'])} · {r['descricao']}", expanded=True):
+        escolhido = escolhas.get(item["numero"], item["destino"] or "PENDENTE")
+        ok = escolhido != "PENDENTE" and (bool(escolhido) or item["numero"] in escolhas)
+        marca = "✓ " if ok else "○ "
+        with st.expander(f"{marca}Item {item['numero'] + 1} · {data_br(r['data'])} · {r['descricao']}", expanded=not ok):
             renderizar_correspondencia(item)
     # A prévia é sempre derivada das escolhas atuais, nunca das sugestões originais.
     analise["escolhas"] = dict(escolhas)
@@ -217,7 +239,7 @@ def tela_importacao(existentes, cartoes, regras, ocultar=False):
         st.caption("Prévia atualizada a cada escolha. As decisões anteriores são mantidas até confirmar ou analisar novamente o arquivo.")
     with st.expander("Ver todas as linhas e correspondências"):
         tabela = pd.DataFrame([dict(Item=i["numero"] + 1, Data=i["registro"]["data"], Conta=i["registro"]["conta"],
-            Descrição=i["registro"]["descricao"], Valor=i["registro"]["valor"],
+            Descrição=i["registro"]["descricao"], Valor=i["registro"]["valor"], OK="✓" if estados[i["numero"]][0] in ("Vinculado ao histórico", "Incluir como novo", "Ignorado") else "○",
             Fatura=i["registro"].get("mes_fatura", ""), Competência=i["registro"].get("mes_ref", ""), Situação=estados[i["numero"]][0],
             Correspondência=(str(antigos.loc[estados[i["numero"]][1], "descricao"]) if estados[i["numero"]][1] in antigos.index else "—")) for i in plano])
         tabela = tabela_br(tabela, dinheiro=["Valor"], datas=["Data"], meses=["Fatura", "Competência"])
@@ -231,7 +253,7 @@ def tela_importacao(existentes, cartoes, regras, ocultar=False):
         if fatura:
             total_conferido, pendencias = conferir_fatura(proposta, cartoes, fatura)
             if abs(total_conferido - float(fatura["total_fatura"])) > .01:
-                st.error("A soma dos lançamentos conciliados não bate com o total da fatura. Revise as correspondências antes de gravar.")
+                st.error(f"Associações conferidas, mas o total ainda difere do PDF: PDF {moeda_br(fatura['total_fatura'], ocultar)} · Conciliado {moeda_br(total_conferido, ocultar)} · Diferença {moeda_br(float(fatura['total_fatura'])-total_conferido, ocultar)}. Revise as operações antes de confirmar.")
                 pronto = False
             elif pendencias:
                 st.warning(f"Há {pendencias} compra(s) provisória(s) nesse mês que não constam no PDF. A fatura pode ser importada, mas a conclusão do mês exigirá revisar essas compras em Cartões.")

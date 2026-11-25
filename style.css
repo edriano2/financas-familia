@@ -437,3 +437,36 @@ button[kind="segmented_controlActive"] p { color: #FFFFFF !important; }
     background: var(--mobills-card);
 }
 [class*="st-key-ff_conflito_vinculo_"] h3 { font-size: 1.02rem; color: #C2323A !important; }
+
+/* Valores e ações consistentes nos painéis e no celular. */
+[data-testid="stMetricValue"], .hero-value, .hero-chip strong,
+.mb-sum-val, .mb-tx-val, .ff-tx-value, .ff-editor-resumo span {
+    text-align: right !important;
+    font-variant-numeric: tabular-nums;
+}
+.hero-value, .mb-sum-val { width: 100%; }
+.hero-chip strong { display: block; width: 100%; }
+.ff-banco-titulo { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 1.05rem; font-weight: 800; }
+.ff-banco-titulo img { width: 32px; height: 32px; object-fit: contain; border-radius: 7px; flex-shrink: 0; }
+.st-key-ff_menu_mais button {
+    justify-content: flex-start !important;
+    text-align: left !important;
+    background: var(--mobills-pill-soft) !important;
+    color: var(--mobills-purple) !important;
+    border: 1px solid rgba(130,10,209,.15) !important;
+    border-radius: 14px !important;
+    min-height: 48px;
+}
+.st-key-ff_menu_mais button [data-testid="stMarkdownContainer"] { text-align: left !important; flex: 1; }
+.st-key-ff_menu_mais button p { text-align: left !important; }
+.st-key-ff_menu_mais button > div,
+.st-key-ff_menu_mais button > div > span { width: 100%; justify-content: flex-start !important; }
+.st-key-ff_menu_mais button:hover { border-color: #820AD1 !important; }
+[class*="st-key-ff_dre_grupo_"] { padding: 12px; border-radius: 16px; background: var(--mobills-card); border: 1px solid rgba(130,10,209,.14); margin-bottom: 12px; }
+[class*="st-key-ff_dre_grupo_"] [data-testid="stExpander"] summary { color: var(--mobills-purple); }
+[class*="st-key-ff_dre_grupo_"] [data-testid="stExpander"] summary > span { display: flex; width: 100%; }
+[class*="st-key-ff_dre_grupo_"] [data-testid="stExpander"] summary > span > span { order: 2; margin-left: auto; }
+[class*="st-key-ff_dre_grupo_"] [data-testid="stExpander"] summary > span > div { flex: 1; }
+.ff-caixa-resumo { display: grid; gap: 8px; margin: 12px 0; }
+.ff-caixa-resumo > div { display: flex; justify-content: space-between; gap: 12px; }
+.ff-caixa-resumo strong { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }

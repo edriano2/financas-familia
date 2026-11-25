@@ -12,7 +12,7 @@ import streamlit as st
 # Uma atualização parcial deve mostrar a correção necessária, sem traceback oculto.
 import importlib as _importlib
 
-_CONTRATOS_INSTALACAO = {'financeiro': ('hoje_local', 'preparar', 'resolver_cartao', 'nome_agrupado', 'ajustar_competencias'), 'ptbr': ('entrada_moeda', 'mes_br'), 'extrato_ui': ('renderizar_extrato',), 'telas_financeiras': ('cards_faturas', 'tela_faturas', 'tela_relatorios'), 'importacao_ui': ('tela_importacao',), 'classificacao': ('aplicar_rateios',), 'classificacao_ui': ('tela_depara', 'tela_editar_lancamento'), 'google_services': ('adicionar_categoria_subcategoria', 'carregar_dados', 'carregar_faturas', 'carregar_rateios', 'carregar_grupos_gastos', 'carregar_usuarios', 'gerar_hash_senha', 'inferir_instituicao_por_nome', 'salvar_cartoes_tabela', 'salvar_categorias_tabela', 'salvar_lancamentos', 'salvar_orcamento_tabela', 'salvar_usuarios_tabela'), 'parsers': ('gerar_hash_transacao', 'classificar_natureza_fluxo'), 'relatorios': ('detalhar_dre', 'serie_caixa'), 'relatorios_ui': ('tela_relatorios_profissional',)}
+_CONTRATOS_INSTALACAO = {'financeiro': ('hoje_local', 'preparar', 'resolver_cartao', 'nome_agrupado', 'ajustar_competencias', 'saudacao_local', 'grupo_conta', 'filtrar_conta', 'ultimos_gastos', 'agrupar_cartoes'), 'bancos': ('logo_banco',), 'detalhes_ui': ('detalhes_lancamentos', 'detalhes_gastos'), 'ptbr': ('entrada_moeda', 'mes_br', 'data_br'), 'extrato_ui': ('renderizar_extrato',), 'telas_financeiras': ('cards_faturas', 'tela_faturas', 'tela_relatorios', 'selecionar_mes'), 'importacao_ui': ('tela_importacao',), 'classificacao': ('aplicar_rateios',), 'classificacao_ui': ('tela_depara', 'tela_editar_lancamento'), 'google_services': ('adicionar_categoria_subcategoria', 'carregar_dados', 'carregar_faturas', 'carregar_rateios', 'carregar_grupos_gastos', 'carregar_usuarios', 'gerar_hash_senha', 'inferir_instituicao_por_nome', 'salvar_cartoes_tabela', 'salvar_categorias_tabela', 'salvar_lancamentos', 'salvar_orcamento_tabela', 'salvar_usuarios_tabela'), 'parsers': ('gerar_hash_transacao', 'classificar_natureza_fluxo'), 'relatorios': ('detalhar_dre', 'serie_caixa'), 'relatorios_ui': ('tela_relatorios_profissional',)}
 _erros_instalacao = []
 for _nome_modulo, _funcoes_exigidas in _CONTRATOS_INSTALACAO.items():
     try:
@@ -35,8 +35,10 @@ if _erros_instalacao:
     st.caption("app.py, google_services.py e os demais módulos Python precisam estar juntos na pasta configurada para iniciar o aplicativo. Não envie seu arquivo local de Secrets ao repositório.")
     st.stop()
 
-from financeiro import hoje_local, preparar, resolver_cartao, nome_agrupado, ajustar_competencias
-from ptbr import entrada_moeda, mes_br
+from financeiro import hoje_local, preparar, resolver_cartao, nome_agrupado, ajustar_competencias, saudacao_local, grupo_conta, filtrar_conta, ultimos_gastos
+from bancos import logo_banco
+from detalhes_ui import detalhes_lancamentos, detalhes_gastos
+from ptbr import entrada_moeda, mes_br, data_br
 from extrato_ui import renderizar_extrato
 from telas_financeiras import cards_faturas, tela_faturas, tela_relatorios
 from importacao_ui import tela_importacao
@@ -146,6 +148,8 @@ def gerar_logo_app_svg(tamanho: int = 34, claro: bool = False) -> str:
     return f"data:image/svg+xml;base64,{b64}"
 
 def gerar_logo_instituicao_uri(instituicao: str) -> tuple[str, str]:
+    if inferir_instituicao_por_nome(instituicao) == "Banco do Brasil":
+        return logo_banco(instituicao), "#F9DD16"
     nome_norm = instituicao if instituicao in INSTITUICOES_SPECS else inferir_instituicao_por_nome(instituicao)
     bg, fg, sigla, fsize = INSTITUICOES_SPECS.get(nome_norm, INSTITUICOES_SPECS["Outro"])
     if nome_norm == "Itaú":
@@ -346,20 +350,15 @@ def obter_iniciais_nome(nome: str) -> str:
 
 
 def obter_saudacao_horario() -> str:
-    hora = datetime.now().hour
-    if 5 <= hora < 12:
-        return "Bom dia"
-    if 12 <= hora < 18:
-        return "Boa tarde"
-    return "Boa noite"
+    return saudacao_local()
 
 
 
 TELAS_VALIDAS = {
     "inicio", "extrato", "lancar", "analises", "mais",
-    "cartoes", "metas", "categorias", "depara", "conta", "relatorios",
+    "cartoes", "metas", "categorias", "depara", "conta", "relatorios", "usuarios",
 }
-TELAS_DO_MENU_MAIS = {"cartoes", "metas", "categorias", "depara", "conta", "relatorios"}
+TELAS_DO_MENU_MAIS = {"cartoes", "metas", "categorias", "depara", "conta", "relatorios", "usuarios"}
 TITULOS_TELA = {
     "inicio": "Resumo do mês",
     "extrato": "Extrato",
@@ -371,7 +370,8 @@ TITULOS_TELA = {
     "metas": "Metas e planejamento",
     "categorias": "Categorias",
     "depara": "Regras automáticas",
-    "conta": "Conta e acessos",
+    "conta": "Minha conta e senha",
+    "usuarios": "Usuários cadastrados e acessos",
 }
 
 
@@ -789,7 +789,7 @@ def renderizar_bloco_grafico_mobills(
             if titular_sel != "Todos":
                 df_evo = df_evo[df_evo["titular"] == titular_sel]
             if conta_sel != "Todas":
-                df_evo = df_evo[df_evo["conta"] == conta_sel]
+                df_evo = filtrar_conta(df_evo, conta_sel, df_cartoes)
             evo_grp = df_evo.groupby(["mes_ref", "tipo"], as_index=False)["valor"].sum()
             if evo_grp.empty:
                 st.info("Sem dados históricos para exibir evolução.")
@@ -840,44 +840,33 @@ def renderizar_bloco_grafico_mobills(
                     for i, v in enumerate(resumo_grp[col_grp])
                 ]
 
-                fig_donut = px.pie(
-                    resumo_grp,
-                    values="valor",
-                    names=col_grp,
-                    hole=0.68,
-                    color_discrete_sequence=cores_fatias,
-                )
-                borda_donut = "#171426" if modo_escuro else "#FFFFFF"
-                cor_sub_donut = "#A5B4FC" if modo_escuro else "#64748B"
-                fig_donut.update_traces(
-                    textinfo="none",
-                    sort=False,
-                    marker=dict(line=dict(color=borda_donut, width=2)),
-                )
-                total_centro = "•••••" if ocultar_valores else formatar_brl(despesas)
-                fig_donut.update_layout(
-                    showlegend=False,
-                    annotations=[
-                        dict(
-                            text=f"<span style='font-size:12px;color:{cor_sub_donut}'>Total</span><br><b>{total_centro}</b>",
-                            x=0.5,
-                            y=0.5,
-                            font_size=14,
-                            showarrow=False,
-                        )
-                    ],
-                )
-                aplicar_tema_plotly_sem_animacao(fig_donut, dark_mode=modo_escuro, altura=245)
-                st.plotly_chart(fig_donut, width="stretch", config=PLOTLY_CONFIG, key=f"donut_{modo_lista}")
+                fig_donut = px.bar(resumo_grp, x="valor", y=col_grp, orientation="h", color_discrete_sequence=["#820AD1"])
+                fig_donut.update_traces(marker_color=cores_fatias, marker_line_width=0, hovertemplate="%{y}<br>R$ %{x:,.2f}<extra></extra>")
+                aplicar_tema_plotly_sem_animacao(fig_donut, dark_mode=modo_escuro, altura=max(260, min(650, len(resumo_grp)*34)))
+                fig_donut.update_layout(clickmode="event+select", showlegend=False, xaxis=dict(title=None, tickprefix="R$ ", tickformat=",.2f"),
+                                        yaxis=dict(title=None, tickprefix="", tickformat="", autorange="reversed", showticklabels=True))
+                fig_donut.update_traces(hovertemplate="%{y}<br>R$ %{x:,.2f}<extra></extra>")
+                contexto = f"analise_{modo_lista}_{mes_sel}_{conta_sel}"
+                opcoes = resumo_grp[col_grp].astype(str).tolist()
+                estado = {}
+                if not ocultar_valores:
+                    estado = st.plotly_chart(fig_donut, width="stretch", config=PLOTLY_CONFIG, key=contexto + "_grafico", on_select="rerun", selection_mode="points")
+                st.caption("Toque em uma barra ou escolha abaixo para consultar os lançamentos por data e banco.")
+                pontos = estado.get("selection", {}).get("points", [])
+                chave = contexto + "_selecao"
+                if pontos:
+                    ponto = pontos[-1]
+                    escolhido = ponto.get("y")
+                    if escolhido not in opcoes:
+                        indice = ponto.get("point_index", ponto.get("point_number", -1))
+                        escolhido = opcoes[indice] if isinstance(indice, int) and 0 <= indice < len(opcoes) else None
+                    if escolhido and st.session_state.get(contexto + "_ultimo_ponto") != escolhido:
+                        st.session_state[chave] = escolhido
+                        st.session_state[contexto + "_ultimo_ponto"] = escolhido
+                selecionado = st.selectbox("Ver lançamentos de", opcoes, index=None, placeholder="Escolha uma categoria ou conta", key=chave)
+                if selecionado:
+                    detalhes_lancamentos(df_grafico[df_grafico[col_grp].eq(selecionado)], contexto + "_" + selecionado, ocultar_valores)
 
-                renderizar_lista_rankeada_mobills(
-                    resumo_grp,
-                    col_nome=col_grp,
-                    total_geral=despesas,
-                    ocultar=ocultar_valores,
-                    modo=modo_lista,
-                    mapa_inst_contas=mapa_inst_contas,
-                )
 
 
 def renderizar_blocos_cartoes_e_metas(
@@ -889,7 +878,8 @@ def renderizar_blocos_cartoes_e_metas(
     ocultar_valores: bool,
 ):
     with cartao():
-        limite_global = df_cartoes["limite_total"].sum() if not df_cartoes.empty else 0.0
+        from financeiro import agrupar_cartoes
+        limite_global = agrupar_cartoes(df_cartoes)["limite_total"].sum() if not df_cartoes.empty else 0.0
         badge_lim = f"Limite: {formatar_brl(limite_global, ocultar_valores)}" if limite_global > 0 else "Limites"
         st.markdown(
             f'<div class="mb-card-header"><span class="mb-card-title">Cartões de Crédito</span>'
@@ -920,6 +910,12 @@ def renderizar_blocos_cartoes_e_metas(
             if len(comp_df) > 5:
                 with st.expander(f"Ver todas as {len(comp_df)} categorias"):
                     renderizar_planejamento_mobills(comp_df.iloc[5:], ocultar_valores)
+
+        if not df_desp.empty:
+            st.markdown("**Conferir e ajustar os gastos do planejamento**")
+            detalhes_gastos(df_desp, df_cartoes, "planejamento_" + mes_sel, ocultar_valores)
+        if _perfil_pode_editar(st.session_state.get("perfil_usuario_logado", "")):
+            st.button("Ajustar metas e limites", icon=":material/edit:", key="planejamento_ajustar_metas", on_click=_definir_tela, args=("metas",), width="stretch")
 
 
 def renderizar_secao_cartoes(
@@ -1442,7 +1438,6 @@ def renderizar_inicio(
                 on_click=_definir_tela,
                 args=("lancar",),
             )
-        return
 
     # 2. Um único aviso, só quando há algo a fazer
     if qtd_pendentes > 0 and pode_editar:
@@ -1475,11 +1470,11 @@ def renderizar_inicio(
                 unsafe_allow_html=True,
             )
 
-    with cartao():
-        st.markdown("**Faturas do mês de vencimento**")
-        cards_faturas(df_lanc, df_cartoes, mes_sel, ocultar_valores)
-        st.button("Acompanhar e pagar faturas", key="home_faturas", width="stretch",
-                  on_click=_definir_tela, args=("cartoes",))
+    else:
+        with cartao():
+            st.markdown('<div class="mb-card-header"><span class="mb-card-title">Orçamento do mês</span></div>', unsafe_allow_html=True)
+            st.caption("Defina suas metas para acompanhar quanto ainda pode gastar neste mês.")
+            st.button("Definir orçamento", key="home_definir_orcamento", on_click=_definir_tela, args=("metas",))
 
     # 4. Listas: onde mais gastou e últimas movimentações
     def _bloco_top_categorias():
@@ -1513,29 +1508,21 @@ def renderizar_inicio(
 
     def _bloco_ultimas_movimentacoes():
         st.markdown('<div class="sec-title">Últimas movimentações</div>', unsafe_allow_html=True)
-        df_rec_tx = df_mes_all.sort_values(["data", "id_transacao"], ascending=[False, False]).head(5)
+        origem = st.segmented_control("Origem dos gastos", ["Contas e cartões", "Só contas", "Só cartões"], default="Contas e cartões", key="home_origem_gastos")
+        historico = st.session_state.get("historico_financeiro", df_lanc)
+        df_rec_tx = ultimos_gastos(historico, df_cartoes, mes_sel, origem or "Contas e cartões")
+        st.caption("Últimos gastos efetivos de contas e cartões, até o mês selecionado. Parcelas futuras e pagamento de fatura ficam fora desta lista.")
         blocos_u = []
         for _, r in df_rec_tx.iterrows():
             cat = str(r["categoria"])
             icone, cor_ic, bg_ic = CATEGORIA_STYLE.get(cat, ("💳", "#820AD1", "#F4E9FC"))
-            data_s = str(r["data"])[:10]
-            try:
-                data_br = datetime.strptime(data_s, "%Y-%m-%d").strftime("%d/%m")
-            except Exception:
-                data_br = data_s
-            eh_rec = r["tipo"] == "Receita"
-            blocos_u.append(
-                f'<div class="mb-tx-card">'
-                f'<div class="mb-tx-left">'
-                f'<div class="mb-tx-icon" style="background:{bg_ic}; color:{cor_ic};">{icone}</div>'
-                f'<div class="mb-tx-body">'
-                f'<div class="mb-tx-title">{html.escape(str(r["descricao"]))}</div>'
-                f'<div class="mb-tx-sub"><span>{html.escape(cat)}</span><span>• {data_br}</span></div>'
-                f'</div></div>'
-                f'<div class="mb-tx-val {"rec" if eh_rec else "desp"}">'
-                f'{"+" if eh_rec else "-"} {formatar_brl(r["valor"], ocultar_valores)}</div>'
-                f'</div>'
-            )
+            banco_logo = logo_banco(r["conta"])
+            blocos_u.append(f'<div class="mb-tx-card"><div class="mb-tx-left"><div class="mb-tx-icon" style="background:{bg_ic};color:{cor_ic}">{icone}</div>'
+                           f'<div class="mb-tx-body"><div class="mb-tx-title">{html.escape(str(r["descricao"]))}</div>'
+                           f'<div class="mb-tx-sub"><img class="mb-bank-img-sm" src="{banco_logo}" alt="Banco"/><span>{html.escape(cat)} · {data_br(r["data"])}</span></div></div></div>'
+                           f'<div class="mb-tx-val desp">− {formatar_brl(r["valor"], ocultar_valores)}</div></div>')
+        if not blocos_u:
+            st.caption("Nenhum gasto efetivo neste recorte.")
         st.markdown("".join(blocos_u), unsafe_allow_html=True)
         st.button(
             "Ver extrato completo",
@@ -1545,63 +1532,41 @@ def renderizar_inicio(
             args=("extrato",),
         )
 
-    if layout_celular:
-        _bloco_top_categorias()
-        _bloco_ultimas_movimentacoes()
-    else:
-        col_esq, col_dir = st.columns(2)
-        with col_esq:
-            _bloco_top_categorias()
-        with col_dir:
-            _bloco_ultimas_movimentacoes()
+    _bloco_top_categorias()
+    _bloco_ultimas_movimentacoes()
+
+    with cartao():
+        st.markdown("**Faturas do mês de vencimento**")
+        cards_faturas(st.session_state.get("historico_financeiro", df_lanc), df_cartoes, mes_sel, ocultar_valores)
+        st.button("Acompanhar e pagar faturas", key="home_faturas", width="stretch",
+                  on_click=_definir_tela, args=("cartoes",))
+
+
+
+def _abrir_relatorio(tipo):
+    st.session_state["tipo_relatorio"] = tipo
+    _definir_tela("relatorios")
 
 
 def renderizar_hub_mais(eh_admin: bool):
-    st.button("DRE e Fluxo de Caixa", icon=":material/account_balance:",
-              key="hub_relatorios", width="stretch", on_click=_definir_tela, args=("relatorios",))
-    st.markdown('<div class="hub-group">Cadastros</div>', unsafe_allow_html=True)
-    with st.container(key="hub_cadastros"):
-        st.button("Cartões de crédito", icon=":material/credit_card:", key="hub_btn_cartoes",
-                  width="stretch", on_click=_definir_tela, args=("cartoes",))
-        st.button("Metas e planejamento", icon=":material/flag:", key="hub_btn_metas",
-                  width="stretch", on_click=_definir_tela, args=("metas",))
-        st.button("Categorias", icon=":material/label:", key="hub_btn_cats",
-                  width="stretch", on_click=_definir_tela, args=("categorias",))
-        st.button("Regras automáticas", icon=":material/rule:", key="hub_btn_depara",
-                  width="stretch", on_click=_definir_tela, args=("depara",))
-
-    st.markdown('<div class="hub-group">Conta</div>', unsafe_allow_html=True)
-    with st.container(key="hub_conta"):
-        st.button(
-            "Usuários e acessos" if eh_admin else "Alterar minha senha",
-            icon=":material/manage_accounts:" if eh_admin else ":material/lock:",
-            key="hub_btn_conta",
-            width="stretch",
-            on_click=_definir_tela,
-            args=("conta",),
-        )
-
-    st.markdown('<div class="hub-group">Preferências</div>', unsafe_allow_html=True)
-    with cartao():
-        st.toggle(
-            "Modo escuro",
-            value=st.session_state.get("modo_escuro_mobills", False),
-            key="w_modo_escuro",
-            on_change=_definir_flag,
-            args=("modo_escuro_mobills", "w_modo_escuro"),
-        )
-        st.toggle(
-            "Layout amplo (computador)",
-            value=not st.session_state.get("layout_celular", True),
-            key="w_layout_amplo",
-            on_change=lambda: st.session_state.update({"layout_celular": not st.session_state.get("w_layout_amplo", False)}),
-        )
-        st.button("Atualizar dados da planilha", icon=":material/sync:", key="hub_btn_sync",
-                  width="stretch", on_click=_atualizar_dados)
-
-    with st.container(key="hub_sair"):
-        st.button("Sair da conta", icon=":material/logout:", key="hub_btn_sair",
-                  width="stretch", on_click=_sair)
+    with st.container(key="ff_menu_mais"):
+        st.markdown('<div class="hub-group">Acompanhamento financeiro</div>', unsafe_allow_html=True)
+        st.button("Cartões e faturas", icon=":material/credit_card:", key="hub_btn_cartoes", width="stretch", on_click=_definir_tela, args=("cartoes",))
+        st.button("DRE · Resultado e grupos de gastos", icon=":material/account_tree:", key="hub_relatorios", width="stretch", on_click=_abrir_relatorio, args=("DRE",))
+        st.button("Fluxo de Caixa · Entradas e saídas", icon=":material/stacked_line_chart:", key="hub_fluxo_caixa", width="stretch", on_click=_abrir_relatorio, args=("Fluxo de Caixa",))
+        st.button("Planejamento e orçamento", icon=":material/flag:", key="hub_btn_metas", width="stretch", on_click=_definir_tela, args=("metas",))
+        st.markdown('<div class="hub-group">Classificação dos lançamentos</div>', unsafe_allow_html=True)
+        st.button("Categorias e subcategorias", icon=":material/label:", key="hub_btn_cats", width="stretch", on_click=_definir_tela, args=("categorias",))
+        st.button("Regras automáticas · De/Para", icon=":material/rule:", key="hub_btn_depara", width="stretch", on_click=_definir_tela, args=("depara",))
+        st.markdown('<div class="hub-group">Conta e administração</div>', unsafe_allow_html=True)
+        if eh_admin:
+            st.button("Usuários cadastrados e acessos", icon=":material/manage_accounts:", key="hub_btn_usuarios", width="stretch", on_click=_definir_tela, args=("usuarios",))
+        st.button("Minha conta e senha", icon=":material/lock:", key="hub_btn_conta", width="stretch", on_click=_definir_tela, args=("conta",))
+        st.markdown('<div class="hub-group">Preferências</div>', unsafe_allow_html=True)
+        st.toggle("Modo escuro", value=st.session_state.get("modo_escuro_mobills", False), key="w_modo_escuro", on_change=_definir_flag, args=("modo_escuro_mobills", "w_modo_escuro"))
+        st.toggle("Layout amplo (computador)", value=not st.session_state.get("layout_celular", True), key="w_layout_amplo", on_change=lambda: st.session_state.update({"layout_celular": not st.session_state.get("w_layout_amplo", False)}))
+        st.button("Atualizar dados da planilha", icon=":material/sync:", key="hub_btn_sync", width="stretch", on_click=_atualizar_dados)
+        st.button("Sair da conta", icon=":material/logout:", key="hub_btn_sair", width="stretch", on_click=_sair)
 
 
 # ==============================================================================
@@ -1630,7 +1595,7 @@ if not verificar_acesso():
 usuario_logado = st.session_state.get("usuario_logado", "edriano")
 nome_usuario_logado = st.session_state.get("nome_usuario_logado", "Edriano")
 perfil_usuario_logado = st.session_state.get("perfil_usuario_logado", "Administrador")
-eh_admin = perfil_usuario_logado == "Administrador"
+eh_admin = str(perfil_usuario_logado).strip().casefold() in ("administrador", "admin")
 
 try:
     df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes, hora_sync = carregar_dados()
@@ -1658,6 +1623,7 @@ modo_escuro = st.session_state["modo_escuro_mobills"]
 layout_celular = st.session_state["layout_celular"]
 
 mapa_cats = obter_mapa_categorias(df_cat)
+st.session_state["mapa_categorias_app"] = mapa_cats
 lista_categorias = sorted(list(mapa_cats.keys()))
 
 mapa_inst_contas = {}
@@ -1720,7 +1686,7 @@ elif menu_ativo == "analises":
     idx_mes = meses_disponiveis.index(mes_sel)
 
     titular_sel = "Todos"
-    opcoes_conta = ["Todas"] + sorted(df_lanc["conta"].dropna().unique().tolist())
+    opcoes_conta = ["Todas"] + sorted({grupo_conta(c, df_cartoes) for c in df_lanc["conta"].dropna() if str(c).strip()})
     conta_sel = st.selectbox("Conta / Cartão", opcoes_conta, key="pill_filtro_conta")
 
     ocultar_nao_operacional = st.toggle(
@@ -1734,7 +1700,7 @@ elif menu_ativo == "analises":
     if titular_sel != "Todos":
         df_mes = df_mes[df_mes["titular"] == titular_sel]
     if conta_sel != "Todas":
-        df_mes = df_mes[df_mes["conta"] == conta_sel]
+        df_mes = filtrar_conta(df_mes, conta_sel, df_cartoes)
 
     if not df_mes.empty:
         df_mes["_fluxo_tipo"] = df_mes.apply(classificar_natureza_fluxo, axis=1)
@@ -2011,6 +1977,14 @@ elif menu_ativo == "cartoes":
     )
 
 elif menu_ativo == "metas":
+    from telas_financeiras import selecionar_mes
+    from detalhes_ui import detalhes_gastos
+    mes_planejado = selecionar_mes("planejamento_revisao")
+    gastos_planejados = preparar(aplicar_rateios(df_lanc, st.session_state.get("rateios_financeiros")), df_cartoes)
+    gastos_planejados = gastos_planejados[gastos_planejados["mes_ref"].eq(mes_planejado) & gastos_planejados["tipo"].eq("Despesa") & ~gastos_planejados["_pagamento"] & gastos_planejados["_natureza"].eq("Operacional")]
+    with cartao():
+        st.markdown("**Conferir e ajustar os gastos do planejamento**")
+        detalhes_gastos(gastos_planejados, df_cartoes, "metas_revisao_" + mes_planejado, ocultar_valores)
     renderizar_secao_metas(
         df_orc=df_orc,
         lista_categorias=lista_categorias,
@@ -2036,6 +2010,10 @@ elif menu_ativo == "depara":
 elif menu_ativo == "conta":
     renderizar_secao_alterar_propria_senha(usuario_logado)
 
+elif menu_ativo == "usuarios":
+    if not eh_admin:
+        st.warning("A gestão de usuários está disponível para administradores.")
+        st.stop()
     if eh_admin:
         df_usuarios_atual = carregar_usuarios()
 

@@ -1,5 +1,7 @@
 # Atualização completa no Streamlit Cloud
 
+Este pacote inclui a revisão da conciliação exclusiva, o painel reorganizado, o logo BB, os detalhes editáveis nos relatórios e o novo menu Mais. Atualize também os novos módulos `bancos.py`, `detalhes_ui.py` e o arquivo `assets/bb.png`. Usuários cadastrados e acessos fica em Mais para o perfil Administrador.
+
 O traceback de importação acontece antes do login. O pacote completo teve a abertura da tela de login testada localmente, sem sessão autenticada e com a leitura de usuários simulada. A mensagem redigida do Cloud não permite confirmar qual função falta no ambiente publicado.
 
 ## Como instalar esta correção

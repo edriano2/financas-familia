@@ -2,7 +2,7 @@
 import calendar
 import re
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -10,6 +10,13 @@ import pandas as pd
 
 def hoje_local():
     return datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+
+
+def saudacao_local(agora=None):
+    agora = agora or datetime.now(ZoneInfo("America/Sao_Paulo"))
+    if agora.tzinfo is not None:
+        agora = agora.astimezone(ZoneInfo("America/Sao_Paulo"))
+    return "Bom dia" if 5 <= agora.hour < 12 else ("Boa tarde" if 12 <= agora.hour < 18 else "Boa noite")
 
 
 def normalizar(texto):
@@ -24,7 +31,40 @@ def nome_agrupado(nome, cartao=False):
             return "Master Itaú"
     if "itau" in n and not cartao and not any(x in n for x in ("master", "visa", "cartao", "credito")):
         return "Conta Itaú"
+    if not cartao and ("banco do brasil" in n or "bancodobrasil" in n or "bb" in n.split()) and not any(p in n for p in ("cartao", "ourocard", "credito")):
+        return "Conta Banco do Brasil"
     return str(nome).strip()
+
+
+def grupo_conta(nome, cartoes):
+    from bancos import instituicao
+    cc = resolver_cartao(nome, cartoes)
+    banco = instituicao(nome)
+    if cc:
+        return "Cartões Itaú" if banco == "Itaú" or instituicao(cc) == "Itaú" else cc
+    if banco == "Itaú":
+        return "Contas Itaú"
+    if banco == "Banco do Brasil":
+        return "Contas BB"
+    return str(nome).strip()
+
+
+def filtrar_conta(df, selecao, cartoes):
+    return df.copy() if selecao == "Todas" else df[df["conta"].map(lambda c: grupo_conta(c, cartoes)).eq(selecao)].copy()
+
+
+def ultimos_gastos(df, cartoes, mes, origem="Contas e cartões", hoje=None, limite=8):
+    hoje = hoje or hoje_local()
+    dados = preparar(df, cartoes)
+    fim = min(hoje, mudar_mes(date.fromisoformat(mes + "-01"), 1) - timedelta(days=1))
+    estado = dados.get("status_conciliacao", pd.Series("", index=dados.index)).fillna("")
+    dados = dados[dados["tipo"].eq("Despesa") & ~dados["_pagamento"] & dados["_natureza"].eq("Operacional") &
+                  dados["_data"].le(pd.Timestamp(fim)) & ~estado.eq("Previsto") & dados["mes_ref"].le(mes)]
+    if origem == "Só contas":
+        dados = dados[dados["_cartao"].eq("")]
+    elif origem == "Só cartões":
+        dados = dados[dados["_cartao"].ne("")]
+    return dados.sort_values(["data", "id_transacao"], ascending=[False, False]).head(limite)
 
 
 def agrupar_cartoes(cartoes):
@@ -139,7 +179,7 @@ def preparar(lancamentos, cartoes):
     df["_vinculo"] = df["cartao_fatura"].map(lambda n: resolver_cartao(n, cartoes))
     df["_sinal"] = df["valor"].where(df["tipo"].eq("Receita"), -df["valor"])
     df["_natureza"] = df.apply(classificar_natureza_fluxo, axis=1) if not df.empty else pd.Series(dtype=str)
-    df["_grupo_conta"] = df.apply(lambda r: r["_cartao"] or nome_agrupado(r["conta"]), axis=1) if not df.empty else pd.Series(dtype=str)
+    df["_grupo_conta"] = df["conta"].map(lambda c: grupo_conta(c, cartoes)) if not df.empty else pd.Series(dtype=str)
     return df
 
 

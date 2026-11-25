@@ -29,7 +29,7 @@ def detalhar_dre(lancamentos, cartoes, mes, rateios=None, mapa_grupos=None):
     grupos["% da renda"] = grupos["Despesa líquida"].map(lambda v: float(v) / renda * 100 if renda > 0 else 0.)
     despesa = round(float(grupos["Despesa líquida"].sum()), 2)
     sobra = round(renda - despesa, 2)
-    return dict(renda=renda, despesas=despesa, sobra=sobra, grupos=grupos, detalhe=detalhe, receitas=receitas)
+    return dict(renda=renda, despesas=despesa, sobra=sobra, grupos=grupos, detalhe=detalhe, receitas=receitas, lancamentos=gastos)
 
 
 def serie_caixa(diario, movimentos, semanal=True):

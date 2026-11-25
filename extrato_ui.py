@@ -51,11 +51,12 @@ def renderizar_extrato(visiveis, todos, mapa, rateios, pode_editar=True, ocultar
                 with acao:
                     if st.button("Editar", icon=":material/edit:", key=f"editar_tx_{tid}", help=f"Editar {r['descricao']}", width="stretch"):
                         st.session_state["edicao_aberta_id"] = tid
+                        st.session_state["edicao_origem"] = "extrato"
             else:
                 st.markdown(html_lancamento(r, partes, ocultar, icone, logo), unsafe_allow_html=True)
     if len(visiveis) > limite and st.button("Mostrar mais lançamentos", key="extrato_mostrar_mais", width="stretch"):
         st.session_state["extrato_lista_limite"] = limite + 20
         st.rerun()
     selecionado = st.session_state.get("edicao_aberta_id")
-    if pode_editar and selecionado:
+    if pode_editar and selecionado and st.session_state.get("edicao_origem") == "extrato":
         dialogo_lancamento(selecionado, todos, mapa, rateios, ocultar)

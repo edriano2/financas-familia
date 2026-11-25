@@ -1,5 +1,7 @@
 """Telas de faturas e relatórios, com controles que se adaptam ao celular."""
 import uuid
+import html
+from bancos import logo_banco
 import pandas as pd
 import streamlit as st
 from financeiro import (agrupar_cartoes, resumo_faturas, itens_faturas, dre, fluxo_caixa,
@@ -30,7 +32,7 @@ def cards_faturas(lancamentos, cartoes, mes, ocultar=False):
         return resumo
     for _, r in resumo.iterrows():
         with st.container(border=True):
-            st.subheader(r["cartao"])
+            st.markdown(f'<div class="ff-banco-titulo"><img src="{logo_banco(r["cartao"])}" alt="Banco"/><strong>{html.escape(r["cartao"])}</strong></div>', unsafe_allow_html=True)
             st.caption(f"{r['status']} · Fecha {r['fechamento']:%d/%m/%Y} · Vence {r['vencimento']:%d/%m/%Y}")
             st.caption(f"Gastos de {mes_br(r['competencia'])} · Vencimento em {mes_br(mes)} · {r['conciliacao']}")
             if r["base_limite_data"]:
@@ -68,8 +70,9 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
                 titular = "Família / Casa"
                 descricao = st.text_input("Descrição", value=acao)
                 if acao == "Pagamento de fatura":
-                    contas = sorted({str(c) for c in lancamentos.get("conta", []) if not resolver_cartao(c, cartoes)})
-                    conta = st.selectbox("Conta bancária de saída", contas or ["Conta Itaú"])
+                    from financeiro import nome_agrupado, grupo_conta
+                    contas = sorted({nome_agrupado(c) for c in lancamentos.get("conta", []) if not resolver_cartao(c, cartoes)})
+                    conta = st.selectbox("Conta bancária de saída", contas or ["Conta Itaú"], format_func=lambda c: grupo_conta(c, cartoes))
                     mes_alvo = st.text_input("Fatura paga (MM/AAAA)", value=mes_br(mes))
                     st.caption("Registra a saída da conta e recompõe o limite. Se o débito já foi importado, vincule o registro existente abaixo para evitar duplicidade.")
                 else:
