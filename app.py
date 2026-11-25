@@ -264,12 +264,14 @@ def injetar_estilo_mobills(
         css += "\n" + _ler_css("style_dark.css")
     if tela_login:
         css += "\n.stApp { background: linear-gradient(180deg, #820AD1 0%, #5A0691 100%) !important; }"
-    if not eh_admin:
-        css += (
-            '\n[data-testid="manage-app-button"], .stAppDeployButton, div[class*="viewerBadge"], '
-            'button[title*="Manage"], a[href*="share.streamlit.io"] '
-            "{ display: none !important; visibility: hidden !important; }"
-        )
+    # Oculta controles administrativos da plataforma dentro da área do app.
+    # A disponibilidade depende também da versão/interface do Streamlit Cloud.
+    css += (
+        '\n[data-testid="manage-app-button"], .stAppDeployButton, '
+        'div[class*="viewerBadge"], button[title*="Manage"], '
+        'a[href*="share.streamlit.io"] '
+        "{ display: none !important; visibility: hidden !important; }"
+    )
     st.markdown(
         f"""<style>{css}</style>
 <div id="mb-live-sync-toast"><span>Sincronizando dados...</span>
@@ -1820,7 +1822,7 @@ def renderizar_hub_mais(eh_admin: bool):
     with cartao():
         st.toggle(
             "Modo escuro",
-            value=st.session_state.get("modo_escuro_mobills", False),
+            value=st.session_state.get("modo_escuro_mobills", True),
             key="w_modo_escuro",
             on_change=_definir_flag,
             args=("modo_escuro_mobills", "w_modo_escuro"),
