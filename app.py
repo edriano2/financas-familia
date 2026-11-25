@@ -264,14 +264,12 @@ def injetar_estilo_mobills(
         css += "\n" + _ler_css("style_dark.css")
     if tela_login:
         css += "\n.stApp { background: linear-gradient(180deg, #820AD1 0%, #5A0691 100%) !important; }"
-    # Oculta controles administrativos da plataforma dentro da área do app.
-    # A disponibilidade depende também da versão/interface do Streamlit Cloud.
-    css += (
-        '\n[data-testid="manage-app-button"], .stAppDeployButton, '
-        'div[class*="viewerBadge"], button[title*="Manage"], '
-        'a[href*="share.streamlit.io"] '
-        "{ display: none !important; visibility: hidden !important; }"
-    )
+    if not eh_admin:
+        css += (
+            '\n[data-testid="manage-app-button"], .stAppDeployButton, div[class*="viewerBadge"], '
+            'button[title*="Manage"], a[href*="share.streamlit.io"] '
+            "{ display: none !important; visibility: hidden !important; }"
+        )
     st.markdown(
         f"""<style>{css}</style>
 <div id="mb-live-sync-toast"><span>Sincronizando dados...</span>
@@ -571,31 +569,43 @@ def renderizar_topbar(nome_usr: str, titulo_tela: str):
 
 
 def renderizar_navegacao(perfil_usr: str) -> str:
+    """Menu em carrossel horizontal; no celular, deslize os ícones para os lados."""
     pode_lancar = _perfil_pode_editar(perfil_usr)
-
-    abas = [("inicio", "Início", "home"), ("extrato", "Extrato", "receipt_long")]
+    abas = [
+        ("inicio", "Início", "home"),
+        ("extrato", "Extrato", "receipt_long"),
+    ]
     if pode_lancar:
         abas.append(("lancar", "Lançar", "add_circle"))
-    abas.extend([("analises", "Análises", "donut_small"), ("mais", "Mais", "menu")])
+    abas.extend([
+        ("analises", "Análises", "analytics"),
+        ("cartoes", "Cartões", "credit_card"),
+        ("metas", "Metas", "savings"),
+        ("categorias", "Categorias", "category"),
+        ("depara", "Regras", "rule"),
+        ("membros", "Família", "groups"),
+        ("conta", "Conta", "manage_accounts"),
+        ("mais", "Mais", "apps"),
+    ])
 
     ativo = st.session_state.get("tela_ativa", "inicio")
     if ativo not in TELAS_VALIDAS or (ativo == "lancar" and not pode_lancar):
         ativo = "inicio"
         st.session_state["tela_ativa"] = ativo
-    aba_destacada = "mais" if ativo in TELAS_DO_MENU_MAIS else ativo
 
     with st.container(key="bottomnav"):
-        cols = st.columns(len(abas))
+        cols = st.columns(len(abas), gap="small")
         for col, (chave, rotulo, icone) in zip(cols, abas):
             with col:
                 st.button(
                     rotulo,
                     icon=f":material/{icone}:",
                     key=f"nav_{chave}",
-                    type="primary" if aba_destacada == chave else "secondary",
+                    type="primary" if ativo == chave else "secondary",
                     use_container_width=True,
                     on_click=_definir_tela,
                     args=(chave,),
+                    help=f"Abrir módulo: {rotulo}",
                 )
     return ativo
 
@@ -1845,7 +1855,7 @@ def renderizar_hub_mais(eh_admin: bool):
 # INICIALIZAÇÃO DO APLICATIVO
 # ==============================================================================
 for _chave, _padrao in (
-    ("modo_escuro_mobills", False),
+    ("modo_escuro_mobills", True),
     ("ocultar_valores", False),
     ("layout_celular", True),
     ("tela_ativa", "inicio"),
@@ -2184,41 +2194,81 @@ elif menu_ativo == "lancar":
             with col_i3:
                 ano_fatura = st.number_input("Ano (PDF)", min_value=2020, max_value=2035, value=datetime.now().year, key="imp_ano_fatura")
 
-            arquivo = st.file_uploader("Selecione o arquivo OFX, PDF ou CSV", type=["ofx", "pdf", "csv"], key="imp_file_uploader")
+            arquivo = st.file_uploader(
+                "Selecione o arquivo OFX, PDF ou CSV",
+                type=["ofx", "pdf", "csv"],
+                key="imp_file_uploader",
+                help="OFX e CSV são processados rapidamente. PDFs grandes podem levar mais tempo.",
+            )
+            salvar_copia_drive = st.toggle(
+                "Enviar uma cópia do arquivo ao Google Drive",
+                value=False,
+                key="imp_backup_drive",
+                help="Opcional. Desativado por padrão para não deixar a importação esperando o Drive.",
+            )
 
             if arquivo and nome_conta.strip():
-                if st.button("Processar Arquivo", type="primary", use_container_width=True, key="imp_processar_btn"):
-                    file_bytes = arquivo.getvalue()
-                    ext = arquivo.name.split(".")[-1].lower()
+                if st.button("Processar arquivo", type="primary", use_container_width=True, key="imp_processar_btn"):
+                    with st.status("Processando seu arquivo…", expanded=True) as status:
+                        try:
+                            file_bytes = arquivo.getvalue()
+                            if len(file_bytes) > 20 * 1024 * 1024:
+                                raise ValueError("O arquivo ultrapassa 20 MB. Divida o extrato em arquivos menores e tente novamente.")
+                            ext = arquivo.name.rsplit(".", 1)[-1].lower()
+                            if ext not in ("ofx", "csv", "pdf"):
+                                raise ValueError("Formato não suportado. Envie OFX, CSV ou PDF.")
+                            st.write("Lendo e interpretando os lançamentos…")
 
-                    if ext == "ofx":
-                        df_lido = parse_ofx(file_bytes, nome_conta.strip(), arquivo.name, titular_arquivo)
-                        mime = "application/x-ofx"
-                    elif ext == "csv":
-                        df_lido = parse_csv_extrato(
-                            file_bytes, nome_conta.strip(), arquivo.name, int(ano_fatura), titular_arquivo
-                        )
-                        mime = "text/csv"
-                    else:
-                        df_lido = parse_pdf_fatura(
-                            file_bytes, nome_conta.strip(), arquivo.name, int(ano_fatura), titular_arquivo
-                        )
-                        mime = "application/pdf"
+                            if ext == "ofx":
+                                df_lido = parse_ofx(file_bytes, nome_conta.strip(), arquivo.name, titular_arquivo)
+                                mime = "application/x-ofx"
+                            elif ext == "csv":
+                                df_lido = parse_csv_extrato(
+                                    file_bytes, nome_conta.strip(), arquivo.name, int(ano_fatura), titular_arquivo
+                                )
+                                mime = "text/csv"
+                            else:
+                                df_lido = parse_pdf_fatura(
+                                    file_bytes, nome_conta.strip(), arquivo.name, int(ano_fatura), titular_arquivo
+                                )
+                                mime = "application/pdf"
 
-                    if df_lido.empty:
-                        st.warning("Não foi possível identificar lançamentos neste arquivo. Verifique o formato do OFX, PDF ou CSV.")
-                    else:
-                        mes_principal = df_lido["mes_ref"].mode()[0]
-                        link_drive, aviso_drive = upload_arquivo_drive(file_bytes, arquivo.name, mime, mes_principal)
+                            if df_lido.empty:
+                                st.session_state.pop("df_pendente", None)
+                                status.update(label="Não encontrei lançamentos neste arquivo", state="error")
+                                st.warning("Não foi possível identificar lançamentos. Confira o formato e tente novamente.")
+                            else:
+                                ids_existentes = set(df_lanc["id_transacao"].astype(str).tolist())
+                                df_novos = df_lido[~df_lido["id_transacao"].astype(str).isin(ids_existentes)].copy()
+                                df_novos = aplicar_regras_classificacao(df_novos, df_regras)
 
-                        ids_existentes = set(df_lanc["id_transacao"].astype(str).tolist())
-                        df_novos = df_lido[~df_lido["id_transacao"].isin(ids_existentes)].copy()
-                        df_novos = aplicar_regras_classificacao(df_novos, df_regras)
+                                # Persistir a prévia na sessão ANTES de qualquer chamada externa.
+                                st.session_state["df_pendente"] = df_novos
+                                st.session_state["nome_arquivo_pendente"] = arquivo.name
+                                st.session_state["mime_arquivo_pendente"] = mime
+                                st.session_state["link_drive"] = ""
+                                st.session_state["aviso_drive"] = ""
+                                st.session_state["qtd_duplicados"] = len(df_lido) - len(df_novos)
 
-                        st.session_state["df_pendente"] = df_novos
-                        st.session_state["link_drive"] = link_drive
-                        st.session_state["aviso_drive"] = aviso_drive
-                        st.session_state["qtd_duplicados"] = len(df_lido) - len(df_novos)
+                                if salvar_copia_drive:
+                                    st.write("Enviando cópia ao Google Drive…")
+                                    try:
+                                        mes_principal = str(df_lido["mes_ref"].mode().iloc[0])
+                                        link_drive, aviso_drive = upload_arquivo_drive(
+                                            file_bytes, arquivo.name, mime, mes_principal
+                                        )
+                                        st.session_state["link_drive"] = link_drive
+                                        st.session_state["aviso_drive"] = aviso_drive
+                                    except Exception as drive_exc:
+                                        st.session_state["aviso_drive"] = (
+                                            "A importação foi processada, mas não foi possível enviar a cópia ao Drive: "
+                                            f"{drive_exc}"
+                                        )
+
+                                status.update(label="Arquivo processado. Confira os lançamentos abaixo.", state="complete")
+                        except Exception as exc:
+                            status.update(label="Falha ao processar o arquivo", state="error")
+                            st.error(f"Não foi possível processar este arquivo: {exc}")
 
         if "df_pendente" in st.session_state:
             df_pend = st.session_state["df_pendente"]
@@ -2291,17 +2341,26 @@ elif menu_ativo == "lancar":
                                 novas_regras.append((palavra, cat_esc, sub_esc))
 
                 if st.button("Gravar no Google Sheets", type="primary", use_container_width=True, key="imp_gravar_sheets_btn"):
-                    df_pend["titular"] = tits_escolhidos
-                    df_pend["categoria"] = cats_escolhidas
-                    df_pend["subcategoria"] = subs_escolhidas
-                    salvar_lancamentos(df_pend)
-                    salvar_novas_regras(novas_regras)
-                    mes_imp = df_pend["mes_ref"].mode()[0]
-                    st.session_state["ultimo_mes_importado"] = mes_imp
-                    st.session_state["mes_sel_painel"] = mes_imp
-                    del st.session_state["df_pendente"]
-                    st.session_state["feedback_operacao"] = f"{len(df_pend)} lançamentos gravados!"
-                    st.rerun()
+                    try:
+                        df_pend["titular"] = tits_escolhidos
+                        df_pend["categoria"] = cats_escolhidas
+                        df_pend["subcategoria"] = subs_escolhidas
+                        with st.spinner("Gravando seus lançamentos com segurança…"):
+                            salvar_lancamentos(df_pend)
+                            if novas_regras:
+                                salvar_novas_regras(novas_regras)
+                        mes_imp = str(df_pend["mes_ref"].mode().iloc[0])
+                        st.session_state["ultimo_mes_importado"] = mes_imp
+                        st.session_state["mes_sel_painel"] = mes_imp
+                        qtd_gravados = len(df_pend)
+                        st.session_state.pop("df_pendente", None)
+                        for chave_temp in ("nome_arquivo_pendente", "mime_arquivo_pendente"):
+                            st.session_state.pop(chave_temp, None)
+                        st.session_state["feedback_operacao"] = f"{qtd_gravados} lançamentos gravados!"
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Não foi possível concluir a gravação: {exc}")
+                        st.info("Sua sessão continua ativa e a prévia foi preservada. Confira a conexão e tente gravar novamente.")
 
 # ==============================================================================
 # TELA 3: EXTRATO (TIMELINE + LOGOTIPO DA INSTITUIÇÃO + EXCLUSÃO/EDIÇÃO)

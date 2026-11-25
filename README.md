@@ -1,30 +1,23 @@
-# Finanças da Família
+# Finanças da Família — UX responsiva
 
-Aplicativo Streamlit para acompanhamento das finanças da casa (Google Sheets + Drive).
+## O que foi ajustado
+- Navegação inferior em carrossel horizontal: deslize os módulos para a direita e para a esquerda no celular.
+- Todos os módulos existentes foram mantidos no menu: Início, Extrato, Lançar, Análises, Cartões, Metas, Categorias, Regras, Família, Conta e Mais (Lançar aparece para perfis com permissão de edição).
+- Tema escuro como padrão, com alternância para tema claro nas Preferências.
+- Layout responsivo para celulares, tablets e computadores.
+- Importação limitada a 20 MB por arquivo e PDFs limitados a 80 páginas para reduzir risco de travamento.
+- A prévia da importação fica guardada na sessão antes de operações externas; falhas ao gravar mostram erro e preservam a prévia.
+- O backup no Google Drive continua opcional e não é necessário para gravar lançamentos no Google Sheets.
 
-## Como executar
+## Publicar no GitHub pelo iPhone ou computador
+1. Baixe e extraia o ZIP.
+2. Envie os arquivos mantendo a estrutura de pastas, especialmente `assets/` e `.streamlit/`.
+3. Atualize `app.py`, `parsers.py`, `google_services.py`, `style.css`, `style_dark.css`, `requirements.txt` e `README.md`.
+4. Faça o commit e aguarde o Streamlit Cloud reiniciar o app.
+5. Teste o menu arrastando horizontalmente e faça uma importação pequena primeiro (OFX/CSV ou PDF curto).
 
-```bash
-pip install -r requirements.txt
-cp .streamlit/secrets.toml.example .streamlit/secrets.toml
-streamlit run app.py
-```
+## Observação importante sobre login
+O Streamlit mantém o login em `st.session_state` durante a sessão ativa. Se o processo do Streamlit reiniciar ou a conexão da sessão for encerrada, a autenticação em memória pode ser perdida e será necessário entrar novamente. Esta atualização evita erros previsíveis de importação/gravação e limita PDFs grandes, mas não implementa autenticação persistente por cookie. Para manter login entre reinicializações, seria necessário adicionar um mecanismo seguro de sessão/token com armazenamento apropriado.
 
-Preencha `.streamlit/secrets.toml` com as credenciais reais antes de executar. **Não publique esse arquivo no GitHub.**
-
-## Publicação no Streamlit Community Cloud
-
-1. Envie todo o conteúdo desta pasta para a raiz do repositório GitHub.
-2. Confirme que `app.py`, `assets/style.css` e `assets/style_dark.css` estão no repositório.
-3. Em **App settings > Secrets**, configure os mesmos dados do arquivo de exemplo.
-4. Faça o deploy apontando para `app.py`.
-
-O carregador de CSS procura primeiro `assets/` e, como compatibilidade, também procura os arquivos na raiz do projeto.
-
-## Estrutura
-
-- `app.py` – telas e navegação.
-- `assets/style.css` e `assets/style_dark.css` – identidade visual.
-- `google_services.py` – integração Google Sheets e Drive.
-- `parsers.py` – importação de OFX, PDF e CSV.
-- `.streamlit/secrets.toml.example` – modelo de configuração (sem credenciais reais).
+## Segredos
+Não envie `.streamlit/secrets.toml` ao GitHub. Configure os segredos diretamente em **Streamlit Cloud → App settings → Secrets**. O arquivo `.streamlit/secrets.toml.example` é apenas um modelo.

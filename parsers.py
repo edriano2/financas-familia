@@ -76,6 +76,8 @@ def parse_pdf_fatura(
     registros = []
 
     with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
+        if len(pdf.pages) > 80:
+            raise ValueError("O PDF tem mais de 80 páginas. Divida a fatura em arquivos menores para evitar lentidão.")
         for page in pdf.pages:
             texto = page.extract_text() or ""
             for linha in texto.splitlines():
