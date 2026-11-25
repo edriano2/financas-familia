@@ -293,6 +293,8 @@ def parse_csv_extrato(
     col_subcat = achar_coluna(["sub-categoria", "subcategoria", "sub categoria", "subcategory"])
     col_cat = achar_coluna(["categoria", "category"], excluir={c for c in (col_subcat,) if c})
     col_inst = achar_coluna(["instituição", "instituicao", "banco", "instituicao financeira", "instituição financeira"])
+    col_agencia = achar_coluna(["agência", "agencia", "agency"])
+    col_conta_num = achar_coluna(["conta", "account"])
     col_origem = achar_coluna(["origem"])
     col_qtd_parc = achar_coluna(["quantidade de parcelas", "qtd parcelas", "total parcelas"])
     col_num_parc = achar_coluna(["número da parcela", "numero da parcela", "parcela"])
@@ -312,6 +314,8 @@ def parse_csv_extrato(
 
     conta_padrao = (nome_conta or "").strip()
     registros = []
+    ocorrencias_hash = {}
+    ids_gerados = set()
 
     for _, r in df_raw.iterrows():
         data_dt = _parse_data_flexivel(r.get(col_data, ""), ano_padrao)
@@ -348,19 +352,32 @@ def parse_csv_extrato(
         origem_txt = str(r.get(col_origem, "") or "").strip().lower() if col_origem else ""
         comp_txt = re.sub(r"\s+", " ", str(r.get(col_desc_comp, "") or "")).strip() if col_desc_comp else ""
 
+        agencia_txt = str(r.get(col_agencia, "") or "").strip() if col_agencia else ""
+        numero_conta_txt = str(r.get(col_conta_num, "") or "").strip() if col_conta_num else ""
+        agencia_txt = agencia_txt[:-2] if agencia_txt.endswith(".0") else agencia_txt
+        numero_conta_txt = numero_conta_txt[:-2] if numero_conta_txt.endswith(".0") else numero_conta_txt
+
+        # Preserva a instituição e a identificação da conta/cartão de cada linha.
+        # Em arquivos consolidados, não usar a conta padrão para sobrescrever o banco da linha.
         if inst_txt:
             if "cart" in origem_txt and comp_txt:
-                conta_linha = (
-                    comp_txt
-                    if comp_txt.lower().startswith(inst_txt.lower())
-                    else f"{inst_txt} - {comp_txt}"
-                )
+                conta_linha = f"{inst_txt} - {comp_txt}" if not comp_txt.lower().startswith(inst_txt.lower()) else comp_txt
             else:
-                conta_linha = inst_txt
+                detalhes = []
+                if agencia_txt and agencia_txt not in ("0", "-", "nan"):
+                    detalhes.append(f"Ag. {agencia_txt}")
+                if numero_conta_txt and numero_conta_txt.lower() not in ("nan", "none", "0"):
+                    detalhes.append(f"Conta {numero_conta_txt}")
+                conta_linha = inst_txt + (" - " + " / ".join(detalhes) if detalhes else "")
         elif "cart" in origem_txt and comp_txt:
             conta_linha = f"{conta_padrao} - {comp_txt}" if conta_padrao else comp_txt
         else:
-            conta_linha = conta_padrao or "Conta"
+            detalhes = []
+            if agencia_txt and agencia_txt not in ("0", "-", "nan"):
+                detalhes.append(f"Ag. {agencia_txt}")
+            if numero_conta_txt and numero_conta_txt.lower() not in ("nan", "none", "0"):
+                detalhes.append(f"Conta {numero_conta_txt}")
+            conta_linha = (conta_padrao or "Conta") + (" - " + " / ".join(detalhes) if detalhes else "")
 
         cat_csv = str(r.get(col_cat, "") or "").strip() if col_cat else ""
         sub_csv = str(r.get(col_subcat, "") or "").strip() if col_subcat else ""
@@ -368,8 +385,41 @@ def parse_csv_extrato(
         valor_abs = abs(float(valor_num))
         data_str = data_dt.strftime("%Y-%m-%d")
 
+        # Mesmo comerciante, data, valor e conta podem ocorrer mais de uma vez.
+        # O contador por impressão digital gera IDs únicos e reproduzíveis ao reimportar o mesmo CSV.
+        fingerprint = "|".join([
+            data_str, desc.upper(), f"{valor_abs:.2f}", conta_linha,
+            inst_txt, agencia_txt, numero_conta_txt, origem_txt, comp_txt,
+        ])
+        ocorrencias_hash[fingerprint] = ocorrencias_hash.get(fingerprint, 0) + 1
+        legado_conta = conta_linha
+        if inst_txt and "cart" not in origem_txt:
+            # Mantém o identificador histórico para não duplicar registros já importados
+            # antes da melhoria que passou a exibir agência/conta no nome da conta.
+            legado_conta = inst_txt
+        if ocorrencias_hash[fingerprint] == 1:
+            id_unico = gerar_hash_transacao(data_str, desc, valor_abs, legado_conta)
+        else:
+            id_unico = gerar_hash_transacao(
+                data_str, desc, valor_abs, legado_conta,
+                fitid=f"csv:{fingerprint}:{ocorrencias_hash[fingerprint]}",
+            )
+        if id_unico in ids_gerados:
+            id_unico = gerar_hash_transacao(
+                data_str, desc, valor_abs, legado_conta,
+                fitid=f"csv-colisao:{fingerprint}:{ocorrencias_hash[fingerprint]}",
+            )
+            sufixo = 2
+            while id_unico in ids_gerados:
+                id_unico = gerar_hash_transacao(
+                    data_str, desc, valor_abs, legado_conta,
+                    fitid=f"csv-colisao:{fingerprint}:{ocorrencias_hash[fingerprint]}:{sufixo}",
+                )
+                sufixo += 1
+        ids_gerados.add(id_unico)
+
         registros.append({
-            "id_transacao": gerar_hash_transacao(data_str, desc, valor_abs, conta_linha),
+            "id_transacao": id_unico,
             "data": data_str,
             "mes_ref": data_dt.strftime("%Y-%m"),
             "conta": conta_linha,

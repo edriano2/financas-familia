@@ -2238,6 +2238,20 @@ elif menu_ativo == "lancar":
                                 status.update(label="Não encontrei lançamentos neste arquivo", state="error")
                                 st.warning("Não foi possível identificar lançamentos. Confira o formato e tente novamente.")
                             else:
+                                # Resumo explícito do arquivo consolidado: a instituição de cada
+                                # lançamento vem da própria coluna do CSV, não da conta padrão.
+                                instituicoes_detectadas = (
+                                    df_lido["conta"].astype(str).str.split(" - ").str[0]
+                                    .value_counts().to_dict()
+                                )
+                                resumo_bancos = " • ".join(
+                                    f"{banco}: {qtd}" for banco, qtd in instituicoes_detectadas.items()
+                                )
+                                st.success(
+                                    f"Leitura concluída: {len(df_lido)} lançamentos identificados. "
+                                    f"Instituições: {resumo_bancos}."
+                                )
+
                                 ids_existentes = set(df_lanc["id_transacao"].astype(str).tolist())
                                 df_novos = df_lido[~df_lido["id_transacao"].astype(str).isin(ids_existentes)].copy()
                                 df_novos = aplicar_regras_classificacao(df_novos, df_regras)
@@ -2278,89 +2292,106 @@ elif menu_ativo == "lancar":
                 st.warning(st.session_state["aviso_drive"])
 
             if st.session_state.get("qtd_duplicados", 0) > 0:
-                st.info(f"{st.session_state['qtd_duplicados']} lançamento(s) já existiam na planilha e foram ignorados.")
+                st.info(f"{st.session_state['qtd_duplicados']} lançamento(s) já existiam e foram ignorados.")
 
             if df_pend.empty:
                 st.warning("Nenhum lançamento inédito para gravar.")
             else:
-                st.markdown(f"**Conferir e Classificar ({len(df_pend)} novos lançamentos)**")
+                qtd_preview = min(50, len(df_pend))
+                st.markdown(f"**Prévia da importação — {len(df_pend):,} lançamentos prontos**")
 
-                tits_escolhidos = []
-                cats_escolhidas = []
-                subs_escolhidas = []
-                novas_regras = []
+                resumo_contas = (
+                    df_pend.assign(instituicao=df_pend["conta"].astype(str).str.split(" - ").str[0])
+                    .groupby("instituicao", dropna=False)
+                    .agg(lancamentos=("id_transacao", "count"), total=("valor", "sum"))
+                    .reset_index()
+                    .sort_values("lancamentos", ascending=False)
+                )
+                cols_resumo = st.columns(min(3, max(1, len(resumo_contas))))
+                for idx, (_, banco) in enumerate(resumo_contas.iterrows()):
+                    with cols_resumo[idx % len(cols_resumo)]:
+                        st.metric(
+                            str(banco["instituicao"]),
+                            f"{int(banco['lancamentos']):,} lançamentos",
+                            formatar_brl(float(banco["total"])),
+                        )
 
-                for seq_idx, (_, row) in enumerate(df_pend.iterrows()):
-                    uid = f"{seq_idx}_{row['id_transacao']}"
-                    with cartao():
-                        c_desc, c_val = st.columns([3, 1])
-                        cor_tipo = "🟢" if row["tipo"] == "Receita" else "🔴"
-                        c_desc.markdown(f"**{row['descricao']}**\n\n`{row['data']}` • {cor_tipo} {row['tipo']}")
-                        c_val.markdown(f"**{formatar_brl(row['valor'])}**")
+                qtd_receitas = int((df_pend["tipo"] == "Receita").sum())
+                qtd_despesas = int((df_pend["tipo"] == "Despesa").sum())
+                st.caption(
+                    f"{qtd_receitas:,} receitas • {qtd_despesas:,} despesas • "
+                    f"{df_pend['categoria'].nunique()} categorias • "
+                    f"Prévia abaixo mostra {qtd_preview} registros; a gravação inclui todos."
+                )
+                colunas_preview = [
+                    c for c in ["data", "conta", "descricao", "valor", "tipo", "categoria", "subcategoria"]
+                    if c in df_pend.columns
+                ]
+                st.dataframe(
+                    df_pend[colunas_preview].head(qtd_preview),
+                    use_container_width=True,
+                    hide_index=True,
+                    height=420,
+                    column_config={
+                        "data": st.column_config.TextColumn("Data"),
+                        "conta": st.column_config.TextColumn("Banco / Conta"),
+                        "descricao": st.column_config.TextColumn("Descrição"),
+                        "valor": st.column_config.NumberColumn("Valor (R$)", format="R$ %.2f"),
+                        "tipo": st.column_config.TextColumn("Natureza"),
+                        "categoria": st.column_config.TextColumn("Categoria"),
+                        "subcategoria": st.column_config.TextColumn("Subcategoria"),
+                    },
+                )
+                st.info(
+                    "A importação preserva as categorias e subcategorias do CSV. "
+                    "Depois de gravar, você poderá revisar lançamentos individuais no Extrato."
+                )
+                col_gravar, col_cancelar = st.columns([3, 1])
+                with col_gravar:
+                    confirmar_gravacao = st.button(
+                        f"Gravar todos os {len(df_pend):,} lançamentos",
+                        type="primary",
+                        use_container_width=True,
+                        key="imp_gravar_sheets_btn",
+                    )
+                with col_cancelar:
+                    cancelar_importacao = st.button(
+                        "Cancelar",
+                        use_container_width=True,
+                        key="imp_cancelar_btn",
+                    )
 
-                        col_tit, col_cat, col_sub = st.columns([1.1, 1.2, 1.2])
-                        tit_atual = row.get("titular", "Família / Casa")
-                        if tit_atual not in lista_titulares:
-                            tit_atual = lista_titulares[0]
-                        with col_tit:
-                            tit_esc = st.selectbox(
-                                "Titular",
-                                lista_titulares,
-                                index=lista_titulares.index(tit_atual),
-                                key=f"tit_{uid}",
-                            )
+                if cancelar_importacao:
+                    for chave_temp in (
+                        "df_pendente", "nome_arquivo_pendente", "mime_arquivo_pendente",
+                        "link_drive", "aviso_drive", "qtd_duplicados",
+                    ):
+                        st.session_state.pop(chave_temp, None)
+                    st.rerun()
 
-                        cat_atual = row["categoria"] if row["categoria"] in lista_categorias else "A Classificar"
-                        with col_cat:
-                            cat_esc = st.selectbox(
-                                "Categoria",
-                                lista_categorias,
-                                index=lista_categorias.index(cat_atual),
-                                key=f"cat_{uid}",
-                            )
-                        subs_disponiveis = mapa_cats.get(cat_esc, ["Geral"])
-                        sub_atual = row["subcategoria"] if row["subcategoria"] in subs_disponiveis else subs_disponiveis[0]
-                        with col_sub:
-                            sub_esc = st.selectbox(
-                                "Subcategoria",
-                                subs_disponiveis,
-                                index=subs_disponiveis.index(sub_atual),
-                                key=f"sub_{uid}",
-                            )
-
-                        tits_escolhidos.append(tit_esc)
-                        cats_escolhidas.append(cat_esc)
-                        subs_escolhidas.append(sub_esc)
-
-                        if row["categoria"] == "A Classificar" and cat_esc != "A Classificar":
-                            if st.checkbox(
-                                "Salvar regra automática para este estabelecimento",
-                                key=f"reg_{uid}",
-                            ):
-                                palavra = " ".join(row["descricao"].split()[:2])
-                                novas_regras.append((palavra, cat_esc, sub_esc))
-
-                if st.button("Gravar no Google Sheets", type="primary", use_container_width=True, key="imp_gravar_sheets_btn"):
+                if confirmar_gravacao:
                     try:
-                        df_pend["titular"] = tits_escolhidos
-                        df_pend["categoria"] = cats_escolhidas
-                        df_pend["subcategoria"] = subs_escolhidas
-                        with st.spinner("Gravando seus lançamentos com segurança…"):
-                            salvar_lancamentos(df_pend)
-                            if novas_regras:
-                                salvar_novas_regras(novas_regras)
+                        with st.spinner("Gravando os lançamentos em lotes seguros…"):
+                            qtd_gravados = salvar_lancamentos(df_pend)
                         mes_imp = str(df_pend["mes_ref"].mode().iloc[0])
                         st.session_state["ultimo_mes_importado"] = mes_imp
                         st.session_state["mes_sel_painel"] = mes_imp
-                        qtd_gravados = len(df_pend)
                         st.session_state.pop("df_pendente", None)
-                        for chave_temp in ("nome_arquivo_pendente", "mime_arquivo_pendente"):
+                        for chave_temp in (
+                            "nome_arquivo_pendente", "mime_arquivo_pendente", "qtd_duplicados",
+                        ):
                             st.session_state.pop(chave_temp, None)
-                        st.session_state["feedback_operacao"] = f"{qtd_gravados} lançamentos gravados!"
+                        st.session_state["feedback_operacao"] = (
+                            f"{qtd_gravados:,} lançamentos gravados com sucesso!"
+                            if qtd_gravados else "Os lançamentos já estavam gravados; nenhum registro duplicado foi inserido."
+                        )
                         st.rerun()
                     except Exception as exc:
                         st.error(f"Não foi possível concluir a gravação: {exc}")
-                        st.info("Sua sessão continua ativa e a prévia foi preservada. Confira a conexão e tente gravar novamente.")
+                        st.info(
+                            "A prévia foi preservada. Você pode tentar novamente: o sistema consulta os IDs "
+                            "já gravados antes de inserir, para evitar duplicidades após falhas parciais."
+                        )
 
 # ==============================================================================
 # TELA 3: EXTRATO (TIMELINE + LOGOTIPO DA INSTITUIÇÃO + EXCLUSÃO/EDIÇÃO)
