@@ -2,6 +2,19 @@
 
 Aplicativo Streamlit com Google Sheets e Drive. Esta atualização foi validada com os padrões fornecidos: CSV Multibanco, OFX Itaú de conta corrente e PDF de fatura Itaú em duas colunas. Os arquivos particulares não acompanham o ZIP.
 
+## Interface, relatórios e padrão brasileiro
+
+- **Editar no card:** não é preciso trocar de tela ou procurar o lançamento em outra lista. Categoria, subcategoria, divisão e exclusão ficam na janela da própria operação. Cancelar não grava alterações.
+- **DRE:** cards no padrão roxo, distribuição da renda por Custos fixos, Gastos variáveis e Estilo de vida, mais a sobra ou a falta no mês. As barras representam a porcentagem da renda de fato registrada, sem percentuais inventados quando a renda é zero. Expanda cada grupo para ver suas categorias e use Organizar categorias nos grupos de gastos para personalizar.
+- **Fluxo de Caixa:** cards de abertura, entradas, saídas e saldo final. O gráfico combina barras verdes/vermelhas e linha roxa de saldo, com visão semanal ou diária. Cada semana abrange sete dias a partir do dia 1; meses com 29 a 31 dias mostram uma quinta faixa.
+- **PT-BR:** datas DD/MM/AAAA, meses MM/AAAA e moeda R$ 1.234,56. Campos de dinheiro e valores de rateio aceitam o padrão brasileiro; formatos ambíguos são sinalizados antes de gravar. Arquivos CSV exportados usam ponto e vírgula e vírgula decimal.
+
+### Competência da fatura e data do pagamento
+
+Exemplo: a fatura com vencimento em **11/2026** corresponde, por padrão, aos gastos de **10/2026**. As parcelas futuras seguem competências posteriores. O mês confirmado na importação é preservado na aba Faturas, na coluna mes_competencia. A data original da compra continua no histórico, mesmo para compras parceladas antigas.
+
+A tela de Cartões consulta o **mês de vencimento** e identifica ao lado o **mês dos gastos**. Na DRE, selecione o mês dos gastos; no Fluxo de Caixa, a saída entra quando houver o pagamento efetivo. Fechar a conciliação não registra automaticamente um pagamento.
+
 ## Instalação e atualização
 
 ```powershell
@@ -11,7 +24,7 @@ python -m streamlit run app.py
 
 Mantenha o arquivo `.streamlit/secrets.toml` da instalação existente. Para uma instalação nova, copie `.streamlit/secrets.toml.example`, preencha os dados e compartilhe a planilha com a conta de serviço. Depois de instalar as dependências, também é possível executar `iniciar.bat`.
 
-A atualização acrescenta as abas **Faturas** e **Rateios**, amplia **Regras_De_Para** e adiciona rastreabilidade à aba **Lancamentos**. A aba antiga Membros é preservada apenas por compatibilidade. Faça uma cópia da planilha antes da primeira execução da versão atualizada. A autenticação original foi mantida; altere a senha inicial em uma instalação nova.
+A atualização acrescenta as abas **Faturas**, **Rateios** e **Grupos_Gastos**, amplia **Regras_De_Para** e adiciona rastreabilidade à aba **Lancamentos**. A aba antiga Membros é preservada apenas por compatibilidade. Faça uma cópia da planilha antes da primeira execução da versão atualizada. A autenticação original foi mantida; altere a senha inicial em uma instalação nova.
 
 Não houve acesso nem gravação na planilha real durante o desenvolvimento. As integrações de interface foram testadas com Google Sheets simulado.
 
@@ -55,7 +68,7 @@ Contas bancárias Itaú são agrupadas nas visualizações. A conciliação tamb
 
 ## Extrato: editar categoria e subcategoria
 
-Acesse **Extrato → Editar e dividir** e escolha o lançamento.
+No **Extrato**, clique em **Editar** no próprio card do lançamento. A edição abre sobre a lista, mantendo os filtros e o contexto da compra.
 
 Na opção **Categoria**, selecione a categoria e depois uma subcategoria pertencente a ela. Salve a classificação. O valor, a data e os vínculos da conciliação são preservados. Classificações manuais ficam protegidas das regras automáticas.
 
@@ -63,7 +76,7 @@ Na opção **Categoria**, selecione a categoria e depois uma subcategoria perten
 
 ## Dividir um lançamento entre categorias
 
-No mesmo editor, escolha **Dividir lançamento**. Adicione ou remova linhas e informe categoria, subcategoria e valor de cada parte. Por exemplo, uma compra de R$ 100 pode conter R$ 35 em Saúde e R$ 65 em Alimentação.
+Na janela do lançamento, escolha **Dividir lançamento**. Adicione ou remova linhas e informe categoria, subcategoria e valor de cada parte. Por exemplo, uma compra de R$ 100 pode conter R$ 35 em Saúde e R$ 65 em Alimentação.
 
 A soma precisa ser exatamente igual ao valor original. Combinações de categoria/subcategoria inválidas e valores zerados são bloqueados. O rateio é salvo separadamente: o banco e o cartão continuam com **uma única transação**, e a conciliação continua reconhecendo o valor total.
 
@@ -89,7 +102,7 @@ O app também sugere regras quando pelo menos duas operações com a mesma descr
 
 Em **Mais → DRE e Fluxo de Caixa**, selecione mês, ano e relatório.
 
-A DRE gerencial exibe receitas operacionais, despesas líquidas por categoria e resultado. Compras de cartão importadas nesta versão usam a competência do mês de vencimento da fatura, inclusive parcelas cuja data original é antiga. A data original continua no histórico. Lançamentos legados mantêm sua competência até serem conciliados novamente. Estornos reduzem despesas; pagamentos de fatura não duplicam a despesa. Resgates e transferências ficam fora do resultado operacional conforme a classificação.
+A DRE gerencial exibe receitas operacionais, despesas líquidas por categoria e resultado. Compras de cartão usam, por padrão, a competência do mês anterior ao vencimento da fatura, inclusive parcelas cuja data original é antiga. O PDF mostra separadamente o vencimento e a competência e permite conferir a competência antes de gravar. A data original continua no histórico. Na leitura, lançamentos de cartão já cadastrados também recebem a competência da fatura correspondente, sem trocar a data original nem os identificadores. Pagamentos bancários continuam no mês da data efetiva. Estornos reduzem despesas; pagamentos de fatura não duplicam a despesa. Resgates e transferências ficam fora do resultado operacional conforme a classificação.
 
 O Fluxo de Caixa usa as datas dos movimentos bancários. Compras no cartão entram no caixa quando a fatura é paga. Informe o saldo bancário anterior ao primeiro lançamento do histórico carregado; o app acumula as movimentações anteriores para calcular a abertura do mês. Datas futuras são projeções. Transferências entre contas só se anulam quando as duas pontas estiverem registradas. Os relatórios permitem exportar CSV.
 
@@ -102,7 +115,7 @@ O app usa a barra do Streamlit em modo mínimo e injeta a ocultação dos contro
 ## Verificação técnica
 
 ```powershell
-python -m unittest -v test_financeiro test_conciliacao test_interface
+python -m unittest -v test_financeiro test_conciliacao test_relatorios_ptbr test_interface test_inicializacao
 python -m compileall -q .
 ```
 

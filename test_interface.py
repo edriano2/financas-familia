@@ -23,6 +23,9 @@ class Interface(unittest.TestCase):
         self.rateios_patcher = patch.object(gs, "carregar_rateios", return_value=pd.DataFrame(columns=gs.ABAS_PADRAO["Rateios"]))
         self.faturas_mock = self.faturas_patcher.start()
         self.rateios_mock = self.rateios_patcher.start()
+        self.grupos_patcher = patch.object(gs, "carregar_grupos_gastos", return_value=pd.DataFrame(columns=["categoria", "grupo"]))
+        self.grupos_patcher.start()
+        self.addCleanup(self.grupos_patcher.stop)
         self.addCleanup(self.faturas_patcher.stop)
         self.addCleanup(self.rateios_patcher.stop)
         self.addCleanup(self.patcher.stop)
@@ -74,7 +77,7 @@ class Interface(unittest.TestCase):
 
     def test_compra_parcelada_salva_total_exato(self):
         app = self.abrir("cartoes")
-        next(n for n in app.number_input if n.label == "Valor total (R$)").set_value(100.)
+        next(n for n in app.text_input if n.label == "Valor total (R$)").input("100,00")
         next(n for n in app.number_input if n.label == "Número de parcelas").set_value(3)
         with patch.object(gs, "salvar_lancamentos") as salvar:
             next(b for b in app.button if b.label == "Salvar operação").click().run()
@@ -86,7 +89,7 @@ class Interface(unittest.TestCase):
     def test_pagamento_salva_vinculo_e_conta_bancaria(self):
         app = self.abrir("cartoes")
         next(s for s in app.selectbox if s.label == "Operação").select("Pagamento de fatura").run()
-        next(n for n in app.number_input if n.label == "Valor total (R$)").set_value(80.)
+        next(n for n in app.text_input if n.label == "Valor total (R$)").input("80,00")
         with patch.object(gs, "salvar_lancamentos") as salvar:
             next(b for b in app.button if b.label == "Salvar operação").click().run()
             self.assertEqual(len(app.exception), 0, str(app.exception))
@@ -117,7 +120,7 @@ class Interface(unittest.TestCase):
 
     def test_extrato_edita_categoria_e_subcategoria(self):
         app = self.abrir("extrato")
-        app.segmented_control(key="ext_modo_visualizacao").set_value("Editar e dividir").run()
+        next(b for b in app.button if b.label == "Editar").click().run()
         next(s for s in app.selectbox if s.key and s.key.startswith("edit_categoria_")).select("Saúde").run()
         with patch.object(gs, "reescrever_lancamentos") as salvar:
             app.button(key="salvar_categoria_lancamento").click().run()
@@ -129,7 +132,7 @@ class Interface(unittest.TestCase):
 
     def test_extrato_divide_sem_duplicar_financeiro(self):
         app = self.abrir("extrato")
-        app.segmented_control(key="ext_modo_visualizacao").set_value("Editar e dividir").run()
+        next(b for b in app.button if b.label == "Editar").click().run()
         app.segmented_control(key="acao_editar_lancamento").set_value("Dividir lançamento").run()
         self.assertEqual(len(app.exception), 0, str(app.exception))
         with patch.object(gs, "salvar_rateio") as salvar:
@@ -138,6 +141,28 @@ class Interface(unittest.TestCase):
             partes = salvar.call_args.args[1]
             self.assertEqual(len(partes), 2)
             self.assertEqual(partes["valor"].sum(), 100.)
+
+    def test_cancelar_edicao_no_card_nao_grava(self):
+        app = self.abrir("extrato")
+        next(b for b in app.button if b.label == "Editar").click().run()
+        with patch.object(gs, "reescrever_lancamentos") as salvar:
+            app.button(key="cancelar_edicao_lancamento").click().run()
+            salvar.assert_not_called()
+        self.assertEqual(len(app.exception), 0, str(app.exception))
+        self.assertFalse(any(i.label == "Lançamento para editar ou dividir" for i in app.selectbox))
+
+    def test_visualizador_nao_tem_botoes_de_edicao_no_extrato(self):
+        app = self.abrir("extrato", perfil="Visualizador")
+        self.assertFalse(any(b.label == "Editar" for b in app.button))
+
+    def test_valor_em_formato_invalido_nao_grava_compra(self):
+        app = self.abrir("cartoes")
+        next(i for i in app.text_input if i.label == "Valor total (R$)").input("1,234.56")
+        with patch.object(gs, "salvar_lancamentos") as salvar:
+            next(b for b in app.button if b.label == "Salvar operação").click().run()
+            salvar.assert_not_called()
+        self.assertEqual(len(app.exception), 0, str(app.exception))
+        self.assertTrue(app.error)
 
     def test_fechamento_de_mes_conferido(self):
         app = self.abrir("cartoes")

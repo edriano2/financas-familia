@@ -3,9 +3,19 @@ import streamlit as st
 from classificacao import (REGRA_COLUNAS, RATEIO_COLUNAS, MODOS, validar_rateio,
                            classificar_dataframe, resolver_regra, centavos)
 from financeiro import normalizar
+from ptbr import moeda_br, numero_br, data_br, tabela_br
 
 
-def tela_editar_lancamento(visiveis, todos, mapa, rateios, ocultar=False):
+def _fechar_edicao():
+    st.session_state.pop("edicao_aberta_id", None)
+
+
+def _concluir_edicao():
+    _fechar_edicao()
+    st.rerun()
+
+
+def tela_editar_lancamento(visiveis, todos, mapa, rateios, ocultar=False, tid=None):
     from google_services import reescrever_lancamentos, salvar_rateio, salvar_regras_tabela
     from telas_financeiras import brl
     if visiveis.empty:
@@ -14,12 +24,16 @@ def tela_editar_lancamento(visiveis, todos, mapa, rateios, ocultar=False):
     opcoes = visiveis["id_transacao"].astype(str).tolist()
     def rotulo(tid):
         r = visiveis[visiveis["id_transacao"].astype(str).eq(tid)].iloc[0]
-        return f"{r['data']} · {r['descricao']} · {brl(r['valor'], ocultar)}"
-    tid = st.selectbox("Lançamento para editar ou dividir", opcoes, format_func=rotulo, key="editar_lancamento_id")
+        return f"{data_br(r['data'])} · {r['descricao']} · {brl(r['valor'], ocultar)}"
+    if tid is None:
+        tid = st.selectbox("Lançamento para editar ou dividir", opcoes, format_func=rotulo, key="editar_lancamento_id")
+    if st.session_state.get("edicao_lancamento_atual") != tid:
+        st.session_state["acao_editar_lancamento"] = "Categoria"
+        st.session_state["edicao_lancamento_atual"] = tid
     transacao = todos[todos["id_transacao"].astype(str).eq(tid)].iloc[0]
     partes_atuais = rateios[rateios["id_transacao"].astype(str).eq(tid)] if not rateios.empty else pd.DataFrame(columns=RATEIO_COLUNAS)
     st.caption("Editar a classificação mantém a compra, a data, o valor e os vínculos da conciliação.")
-    aba = st.segmented_control("Ação no lançamento", ["Categoria", "Dividir lançamento", "Excluir"], default="Categoria", key="acao_editar_lancamento")
+    aba = st.segmented_control("Ação no lançamento", ["Categoria", "Dividir lançamento", "Excluir"], key="acao_editar_lancamento")
     if aba == "Dividir lançamento":
         st.markdown(f"**Total a dividir: {brl(transacao['valor'], ocultar)}**")
         if ocultar:
@@ -32,10 +46,11 @@ def tela_editar_lancamento(visiveis, todos, mapa, rateios, ocultar=False):
             total = centavos(transacao["valor"])
             base = pd.DataFrame([dict(categoria=c, subcategoria=sub, valor=(total//2)/100),
                                  dict(categoria=c, subcategoria=sub, valor=(total-total//2)/100)])
+        base["valor"] = base["valor"].map(numero_br)
         edited = st.data_editor(base, num_rows="dynamic", hide_index=True, width="stretch", key=f"rateio_editor_{tid}",
             column_config={"categoria": st.column_config.SelectboxColumn("Categoria", options=list(mapa), required=True),
                            "subcategoria": st.column_config.SelectboxColumn("Subcategoria", options=sorted({s for v in mapa.values() for s in v}), required=True),
-                           "valor": st.column_config.NumberColumn("Valor (R$)", min_value=.01, format="%.2f", required=True)})
+                           "valor": st.column_config.TextColumn("Valor (R$)", help="Use 1.234,56", required=True)})
         try:
             partes = validar_rateio(transacao, edited, mapa)
             valido = True
@@ -46,11 +61,11 @@ def tela_editar_lancamento(visiveis, todos, mapa, rateios, ocultar=False):
         if st.button("Salvar divisão", key="salvar_rateio", disabled=not valido, type="primary"):
             salvar_rateio(tid, partes)
             st.session_state["feedback_operacao"] = "Lançamento dividido. O total financeiro foi preservado."
-            st.rerun()
+            _concluir_edicao()
         if not partes_atuais.empty and st.button("Remover divisão e manter lançamento original", key="remover_rateio"):
             salvar_rateio(tid, pd.DataFrame(columns=RATEIO_COLUNAS))
             st.session_state["feedback_operacao"] = "Divisão removida. Lançamento original preservado."
-            st.rerun()
+            _concluir_edicao()
     elif aba == "Excluir":
         confirma = st.checkbox("Confirmo a exclusão deste lançamento", key=f"excluir_confirma_{tid}")
         if st.button("Excluir lançamento", key="excluir_lancamento", disabled=not confirma):
@@ -58,13 +73,15 @@ def tela_editar_lancamento(visiveis, todos, mapa, rateios, ocultar=False):
             if not partes_atuais.empty:
                 salvar_rateio(tid, pd.DataFrame(columns=RATEIO_COLUNAS))
             st.session_state["feedback_operacao"] = "Lançamento excluído."
-            st.rerun()
+            _concluir_edicao()
     else:
         if not partes_atuais.empty:
             st.info("Este lançamento tem mais de uma categoria. Altere as partes em Dividir lançamento ou remova a divisão antes de editar a categoria única.")
             detalhe = partes_atuais.drop(columns="id_transacao").copy()
             if ocultar:
                 detalhe["valor"] = "••••"
+            else:
+                detalhe["valor"] = detalhe["valor"].map(moeda_br)
             st.dataframe(detalhe, hide_index=True, width="stretch")
             return
         cats = list(mapa)
@@ -85,7 +102,24 @@ def tela_editar_lancamento(visiveis, todos, mapa, rateios, ocultar=False):
                             conta=transacao["conta"], tipo=transacao["tipo"], ativo="Sim", categoria_origem="", subcategoria_origem="")
                 salvar_regras_tabela(pd.concat([regras, pd.DataFrame([nova])], ignore_index=True))
             st.session_state["feedback_operacao"] = "Classificação atualizada. Alterações manuais ficam protegidas do De/Para."
-            st.rerun()
+            _concluir_edicao()
+
+
+@st.dialog("Editar lançamento", width="small", on_dismiss=_fechar_edicao)
+def dialogo_lancamento(tid, todos, mapa, rateios, ocultar=False):
+    import html
+    if st.session_state.get("perfil_usuario_logado") == "Visualizador":
+        st.warning("Este perfil pode apenas consultar os lançamentos.")
+        return
+    selecionado = todos[todos["id_transacao"].astype(str).eq(str(tid))]
+    if len(selecionado) != 1:
+        st.error("O lançamento não está disponível ou possui identificador repetido. Atualize o extrato.")
+        return
+    r = selecionado.iloc[0]
+    st.markdown(f'<div class="ff-editor-resumo"><strong>{html.escape(str(r["descricao"]))}</strong><span>{moeda_br(r["valor"], ocultar)}</span><small>{data_br(r["data"])} · {html.escape(str(r["conta"]))}</small></div>', unsafe_allow_html=True)
+    tela_editar_lancamento(selecionado, todos, mapa, rateios, ocultar, tid=str(tid))
+    if st.button("Cancelar", key="cancelar_edicao_lancamento", width="stretch"):
+        _concluir_edicao()
 
 
 def tela_depara(regras, lancamentos, mapa, pode_editar=True, ocultar=False):
@@ -139,7 +173,7 @@ def tela_depara(regras, lancamentos, mapa, pode_editar=True, ocultar=False):
             preview = simulacao.loc[mudou, ["data", "descricao", "categoria", "subcategoria", "regra_aplicada", "regra_status"]].copy()
             preview["Categoria anterior"] = lancamentos.loc[mudou, "categoria"]
             preview["Subcategoria anterior"] = lancamentos.loc[mudou, "subcategoria"]
-            st.dataframe(preview, hide_index=True, width="stretch")
+            st.dataframe(tabela_br(preview, datas=["data"]), hide_index=True, width="stretch")
         rascunho = not editado.fillna("").astype(str).reset_index(drop=True).equals(df.fillna("").astype(str).reset_index(drop=True))
         if rascunho:
             st.caption("Salve as regras editadas antes de aplicá-las ao histórico.")

@@ -5,7 +5,9 @@ import pandas as pd
 import streamlit as st
 from conciliacao import (ler_fatura_itau, padronizar_importacao, planejar_importacao,
                          aplicar_plano, FATURA_COLUNAS)
-from financeiro import agrupar_cartoes, resolver_cartao, hoje_local
+from financeiro import agrupar_cartoes, resolver_cartao, hoje_local, mudar_mes
+from datetime import date
+from ptbr import data_br, mes_br, moeda_br, tabela_br
 from parsers import parse_csv_extrato, parse_ofx, aplicar_regras_classificacao
 
 
@@ -89,7 +91,24 @@ def tela_importacao(existentes, cartoes, regras, ocultar=False):
     fatura = analise["fatura"]
     if fatura:
         from telas_financeiras import brl
-        st.success(f"Fatura identificada: {fatura['mes_fatura'][5:]}/{fatura['mes_fatura'][:4]} · Total {brl(fatura['total_fatura'], ocultar)}. Itens atuais e parcelas futuras foram conferidos com os totais do PDF.")
+        from telas_financeiras import selecionar_mes
+        st.markdown("**Competência dos gastos desta fatura**")
+        padrao = fatura["mes_competencia"]
+        salvas = st.session_state.get("faturas_conciliadas", pd.DataFrame())
+        if not salvas.empty:
+            anterior = salvas[salvas["cartao"].eq(fatura["cartao"]) & salvas["mes_fatura"].eq(fatura["mes_fatura"])]
+            if not anterior.empty:
+                padrao = anterior.iloc[-1].get("mes_competencia") or padrao
+        competencia = selecionar_mes("competencia_pdf_" + fatura["hash_arquivo"][:12], padrao=padrao)
+        fatura["mes_competencia"] = competencia
+        vencimento = date.fromisoformat(fatura["mes_fatura"] + "-01")
+        for item in plano:
+            r = item["registro"]
+            mes_item = date.fromisoformat(r["mes_fatura"] + "-01")
+            delta = (mes_item.year-vencimento.year)*12 + mes_item.month-vencimento.month
+            r["mes_ref"] = mudar_mes(date.fromisoformat(competencia + "-01"), delta).strftime("%Y-%m")
+        st.success(f"Gastos de {mes_br(competencia)} · Fatura com vencimento em {data_br(fatura['vencimento'])} · Total {brl(fatura['total_fatura'], ocultar)}.")
+        st.caption("O padrão é o mês anterior ao vencimento. Confira a competência acima: ela define a DRE e o mês dos gastos, sem alterar o vencimento nem a data original das compras. As parcelas futuras seguem os meses seguintes.")
         st.caption("O pagamento da fatura anterior mostrado no PDF não gera um novo débito. Vincule o pagamento real importado no CSV/OFX na tela de Cartões.")
     escolhas = {}
     antigos = existentes.fillna("").set_index("id_transacao", drop=False)
@@ -97,9 +116,9 @@ def tela_importacao(existentes, cartoes, regras, ocultar=False):
         if not item["revisar"]:
             continue
         r = item["registro"]
-        with st.expander(f"Revisar: {r['data']} · {r['descricao']}", expanded=True):
+        with st.expander(f"Revisar: {data_br(r['data'])} · {r['descricao']}", expanded=True):
             from telas_financeiras import brl
-            st.write(f"{r['conta']} · {brl(r['valor'], ocultar)} · Fatura {r.get('mes_fatura', '')}")
+            st.write(f"{r['conta']} · {brl(r['valor'], ocultar)} · Fatura {mes_br(r.get('mes_fatura', ''))}")
             opcoes_match = ["PENDENTE", *item["candidatos"], "NOVO", "IGNORAR"]
             def rotulo(valor):
                 if valor == "PENDENTE":
@@ -109,7 +128,7 @@ def tela_importacao(existentes, cartoes, regras, ocultar=False):
                 if valor == "IGNORAR":
                     return "Ignorar esta linha do arquivo"
                 a = antigos.loc[valor]
-                return f"Vincular: {a['data']} · {a['descricao']} · {brl(a['valor'], ocultar)}"
+                return f"Vincular: {data_br(a['data'])} · {a['descricao']} · {brl(a['valor'], ocultar)}"
             escolha = st.selectbox("Correspondência", opcoes_match, format_func=rotulo,
                                     key=f"revisar_{hashlib.sha256(analise['conteudo']).hexdigest()[:12]}_{item['numero']}")
             if escolha != "PENDENTE":
@@ -117,7 +136,8 @@ def tela_importacao(existentes, cartoes, regras, ocultar=False):
     with st.expander("Ver todas as linhas e correspondências"):
         tabela = pd.DataFrame([dict(Data=i["registro"]["data"], Conta=i["registro"]["conta"],
             Descrição=i["registro"]["descricao"], Valor=i["registro"]["valor"],
-            Fatura=i["registro"].get("mes_fatura", ""), Situação=i["motivo"], Destino=i["destino"]) for i in plano])
+            Fatura=i["registro"].get("mes_fatura", ""), Competência=i["registro"].get("mes_ref", ""), Situação=i["motivo"], Destino=i["destino"]) for i in plano])
+        tabela = tabela_br(tabela, dinheiro=["Valor"], datas=["Data"], meses=["Fatura", "Competência"])
         if ocultar:
             tabela["Valor"] = "••••"
         st.dataframe(tabela, hide_index=True, width="stretch")

@@ -378,3 +378,52 @@ button[kind="segmented_controlActive"] p { color: #FFFFFF !important; }
     .mb-summary-strip .mb-sum-card:first-child { grid-column: 1 / -1; }
     .hero-value { font-size: 1.85rem; }
 }
+/* Relatórios e lançamentos: mesma identidade roxa do painel principal. */
+[class*="st-key-ff_kpi_"] {
+    padding: 16px 18px !important; border-radius: 20px !important;
+    min-width: 150px; box-shadow: 0 5px 18px rgba(65, 16, 104, 0.07);
+    background: var(--mobills-card); border: 1px solid var(--mobills-border);
+}
+[class*="st-key-ff_kpi_"][class*="_roxo"] { background: linear-gradient(135deg, #820AD1, #560799) !important; border: 0; }
+[class*="st-key-ff_kpi_"][class*="_roxo"] [data-testid="stMetricLabel"] *,
+[class*="st-key-ff_kpi_"][class*="_roxo"] [data-testid="stMetricValue"] { color: #FFFFFF !important; }
+[class*="st-key-ff_kpi_"][class*="_lilas"] { background: var(--mobills-pill-soft) !important; border-color: rgba(130,10,209,.15); }
+[class*="st-key-ff_kpi_"][class*="_verde"] { border-top: 4px solid #12A66A; }
+[class*="st-key-ff_kpi_"][class*="_vermelho"] { border-top: 4px solid #E5484D; }
+[class*="st-key-ff_kpi_"][class*="_verde"] [data-testid="stMetricValue"] { color: #12A66A !important; }
+[class*="st-key-ff_kpi_"][class*="_vermelho"] [data-testid="stMetricValue"] { color: #E5484D !important; }
+[class*="st-key-ff_kpi_"] [data-testid="stMetricValue"] { font-size: clamp(1.12rem, 3.5vw, 1.7rem) !important; font-weight: 800; }
+[class*="st-key-ff_kpi_"] [data-testid="stMetricLabel"] { font-size: .78rem; }
+.ff-distribuicao { background: var(--mobills-card); border: 1px solid var(--mobills-border); border-radius: 20px; padding: 7px 18px; }
+.ff-distribuicao-item { padding: 14px 0; border-bottom: 1px solid var(--mobills-row-line); }
+.ff-distribuicao-item:last-child { border-bottom: 0; }
+.ff-distribuicao-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: .87rem; }
+.ff-distribuicao-head span { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ff-track { height: 9px; overflow: hidden; border-radius: 99px; background: var(--mobills-track-bg); margin-top: 10px; }
+.ff-track > div { height: 100%; border-radius: inherit; }
+.ff-distribuicao-pct { margin-top: 5px; font-size: .72rem; color: var(--mobills-text-sec); }
+[class*="st-key-ff_lancamento_"] { background: var(--mobills-card); border: 1px solid var(--mobills-border); border-radius: 18px; padding: 12px; margin-bottom: 8px; box-shadow: var(--shadow-card); }
+.ff-tx-content { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ff-tx-icon { width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%; background: var(--mobills-pill-soft); display: flex; align-items: center; justify-content: center; }
+.ff-tx-body { flex: 1; min-width: 0; }
+.ff-tx-title { font-size: .86rem; font-weight: 800; overflow-wrap: anywhere; line-height: 1.4; }
+.ff-tx-tags { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: .7rem; color: var(--mobills-text-sec); margin-top: 5px; }
+.ff-tx-tags > span { display: inline-flex; align-items: center; gap: 3px; }
+.ff-tx-date { font-size: .69rem; color: var(--mobills-text-sec); margin-top: 5px; }
+.ff-tx-value { font-weight: 800; white-space: nowrap; font-size: .84rem; font-variant-numeric: tabular-nums; }
+.ff-tx-value.rec { color: #12A66A; }
+.ff-tx-value.desp { color: var(--mobills-text); }
+.ff-tag-rateio { color: var(--mobills-purple); background: var(--mobills-pill-soft); border-radius: 20px; padding: 2px 7px; }
+[class*="st-key-ff_lancamento_"] button { min-height: 44px !important; font-size: .76rem !important; padding: 0 9px !important; border-radius: 12px !important; }
+.ff-editor-resumo { display: grid; gap: 6px; padding: 16px; margin-bottom: 14px; border-radius: 16px; background: linear-gradient(135deg, #820AD1, #560799); color: #FFF; }
+.ff-editor-resumo strong { color: #FFF !important; font-size: .95rem; }
+.ff-editor-resumo span { color: #FFF; font-weight: 800; font-size: 1.35rem; }
+.ff-editor-resumo small { color: #EDDBFF; }
+@media (max-width: 640px) {
+    [class*="st-key-ff_kpi_"] { padding: 12px !important; min-width: 138px; }
+    .ff-tx-content { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px; }
+    .ff-tx-value { grid-column: 2; text-align: left; }
+    .ff-tx-icon { width: 30px; height: 30px; }
+    .ff-distribuicao-head { font-size: .8rem; }
+    [data-testid="stDialog"] [role="dialog"] { max-width: calc(100vw - 20px) !important; border-radius: 20px !important; }
+}

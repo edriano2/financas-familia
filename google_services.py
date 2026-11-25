@@ -3,6 +3,8 @@ import io
 import time
 from datetime import datetime
 import pandas as pd
+from ptbr import data_iso, mes_iso
+from financeiro import ajustar_competencias
 import gspread
 from gspread.exceptions import APIError
 import streamlit as st
@@ -32,6 +34,7 @@ ABAS_PADRAO = {
     ],
     "Faturas": FATURA_COLUNAS,
     "Rateios": RATEIO_COLUNAS,
+    "Grupos_Gastos": ["categoria", "grupo"],
     "Categorias": ["categoria", "subcategoria", "tipo"],
     "Membros": ["titular", "perfil"],
     "Regras_De_Para": REGRA_COLUNAS,
@@ -424,7 +427,7 @@ def _ler_todas_abas_batch() -> tuple[dict[str, pd.DataFrame], str]:
         valores = value_ranges[idx_a].get("values", []) if idx_a < len(value_ranges) else []
         dfs[nome_aba] = _rows_to_dataframe(valores, ABAS_PADRAO[nome_aba])
 
-    hora_sync = datetime.now().strftime("%d/%m %H:%M:%S")
+    hora_sync = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
     return dfs, hora_sync
 
 
@@ -487,8 +490,12 @@ def carregar_dados() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataF
                 else:
                     df_lanc[col] = ""
         df_lanc["valor"] = _limpar_numero(df_lanc["valor"])
-        df_lanc["mes_ref"] = df_lanc["mes_ref"].astype(str).str.strip().str.slice(0, 7)
-        df_lanc["data"] = df_lanc["data"].astype(str).str.strip().str.slice(0, 10)
+        for idx_data, r_data in df_lanc.iterrows():
+            try:
+                df_lanc.at[idx_data, "mes_ref"] = mes_iso(r_data["mes_ref"])
+            except ValueError:
+                df_lanc.at[idx_data, "mes_ref"] = data_iso(r_data["data"])[:7]
+        df_lanc["data"] = df_lanc["data"].map(data_iso)
         df_lanc["titular"] = df_lanc["titular"].astype(str).str.strip().replace("", "Família / Casa")
         df_lanc["categoria"] = df_lanc["categoria"].astype(str).str.strip().replace("", "A Classificar")
         df_lanc["subcategoria"] = df_lanc["subcategoria"].astype(str).str.strip().replace("", "Geral")
@@ -529,6 +536,7 @@ def carregar_dados() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataF
         df_cartoes["dia_fechamento"] = pd.to_numeric(df_cartoes["dia_fechamento"], errors="coerce").fillna(4).astype(int)
         df_cartoes["dia_vencimento"] = pd.to_numeric(df_cartoes["dia_vencimento"], errors="coerce").fillna(11).astype(int)
 
+    df_lanc = ajustar_competencias(df_lanc, df_cartoes, dfs.get("Faturas"))
     return df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes, hora_sync
 
 
@@ -707,4 +715,19 @@ def salvar_categorias_tabela(df_cat_novo: pd.DataFrame):
         linhas.append([r["categoria"], r["subcategoria"], r["tipo"]])
     _executar_com_retry(lambda: ws.clear())
     _executar_com_retry(lambda: ws.update("A1", linhas, value_input_option="RAW"))
+    st.cache_data.clear()
+
+
+def carregar_grupos_gastos():
+    dfs, _ = _ler_todas_abas_batch()
+    return dfs["Grupos_Gastos"].copy()
+
+
+def salvar_grupos_gastos(df):
+    from relatorios import GRUPOS_GASTOS
+    dados = df[["categoria", "grupo"]].fillna("").copy()
+    if dados["categoria"].eq("").any() or not dados["grupo"].isin(GRUPOS_GASTOS).all() or dados["categoria"].duplicated().any():
+        raise ValueError("Cada categoria precisa de um único grupo de gastos válido.")
+    ws = _executar_com_retry(lambda: _abrir_planilha().worksheet("Grupos_Gastos"))
+    _substituir_tabela(ws, [["categoria", "grupo"]] + dados.values.tolist())
     st.cache_data.clear()

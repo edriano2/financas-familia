@@ -7,7 +7,37 @@ import textwrap
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-from financeiro import hoje_local, preparar, resolver_cartao, nome_agrupado
+
+# Confere o conjunto de arquivos antes de carregar as telas ou acessar o Google.
+# Uma atualização parcial deve mostrar a correção necessária, sem traceback oculto.
+import importlib as _importlib
+
+_CONTRATOS_INSTALACAO = {'financeiro': ('hoje_local', 'preparar', 'resolver_cartao', 'nome_agrupado', 'ajustar_competencias'), 'ptbr': ('entrada_moeda', 'mes_br'), 'extrato_ui': ('renderizar_extrato',), 'telas_financeiras': ('cards_faturas', 'tela_faturas', 'tela_relatorios'), 'importacao_ui': ('tela_importacao',), 'classificacao': ('aplicar_rateios',), 'classificacao_ui': ('tela_depara', 'tela_editar_lancamento'), 'google_services': ('adicionar_categoria_subcategoria', 'carregar_dados', 'carregar_faturas', 'carregar_rateios', 'carregar_grupos_gastos', 'carregar_usuarios', 'gerar_hash_senha', 'inferir_instituicao_por_nome', 'salvar_cartoes_tabela', 'salvar_categorias_tabela', 'salvar_lancamentos', 'salvar_orcamento_tabela', 'salvar_usuarios_tabela'), 'parsers': ('gerar_hash_transacao', 'classificar_natureza_fluxo'), 'relatorios': ('detalhar_dre', 'serie_caixa'), 'relatorios_ui': ('tela_relatorios_profissional',)}
+_erros_instalacao = []
+for _nome_modulo, _funcoes_exigidas in _CONTRATOS_INSTALACAO.items():
+    try:
+        _modulo_app = _importlib.import_module(_nome_modulo)
+    except ModuleNotFoundError as _erro_importacao:
+        _ausente = _erro_importacao.name or _nome_modulo
+        _erros_instalacao.append(f"Módulo ausente: {_ausente}. Confira os arquivos do projeto e o requirements.txt.")
+    except ImportError:
+        _erros_instalacao.append(f"Falha de importação em {_nome_modulo}.py. Atualize o conjunto completo de arquivos e as dependências.")
+    else:
+        _faltantes = [nome for nome in _funcoes_exigidas if not callable(getattr(_modulo_app, nome, None))]
+        if _faltantes:
+            _erros_instalacao.append(f"{_nome_modulo}.py está incompatível com app.py. Funções ausentes: {', '.join(_faltantes)}.")
+
+if _erros_instalacao:
+    st.error("Não foi possível iniciar: instalação incompleta ou arquivos de versões diferentes.")
+    for _problema_instalacao in _erros_instalacao:
+        st.write(_problema_instalacao)
+    st.info("Substitua todos os arquivos do projeto pelo mesmo pacote, mantendo os Secrets configurados no Cloud. Depois reinicie o app.")
+    st.caption("app.py, google_services.py e os demais módulos Python precisam estar juntos na pasta configurada para iniciar o aplicativo. Não envie seu arquivo local de Secrets ao repositório.")
+    st.stop()
+
+from financeiro import hoje_local, preparar, resolver_cartao, nome_agrupado, ajustar_competencias
+from ptbr import entrada_moeda, mes_br
+from extrato_ui import renderizar_extrato
 from telas_financeiras import cards_faturas, tela_faturas, tela_relatorios
 from importacao_ui import tela_importacao
 from classificacao import aplicar_rateios
@@ -17,26 +47,18 @@ from google_services import (
     carregar_dados,
     carregar_faturas,
     carregar_rateios,
+    carregar_grupos_gastos,
     carregar_usuarios,
     gerar_hash_senha,
     inferir_instituicao_por_nome,
-    reescrever_lancamentos,
     salvar_cartoes_tabela,
     salvar_categorias_tabela,
     salvar_lancamentos,
-    salvar_membros_tabela,
-    salvar_novas_regras,
     salvar_orcamento_tabela,
-    salvar_regras_tabela,
     salvar_usuarios_tabela,
-    upload_arquivo_drive,
 )
 from parsers import (
-    aplicar_regras_classificacao,
     gerar_hash_transacao,
-    parse_ofx,
-    parse_csv_extrato,
-    parse_pdf_fatura,
     classificar_natureza_fluxo,
 )
 
@@ -361,7 +383,7 @@ def _revisar_pendencias():
     st.session_state["tela_ativa"] = "extrato"
     st.session_state["ext_filtro_categoria"] = "A Classificar"
     st.session_state["ext_filtro_mes"] = "Todos"
-    st.session_state["ext_modo_visualizacao"] = "Editar e excluir"
+    st.session_state.pop("edicao_aberta_id", None)
 
 
 def _definir_flag(chave_estado: str, chave_widget: str):
@@ -521,6 +543,15 @@ def obter_mapa_categorias(df_cat: pd.DataFrame) -> dict[str, list[str]]:
 
 
 def aplicar_tema_plotly_sem_animacao(fig, dark_mode: bool = False, altura: int = 255):
+    fig.update_layout(separators=",.", yaxis_tickformat=",.2f", yaxis_tickprefix="R$ ")
+    for trace in fig.data:
+        if trace.type == "pie":
+            trace.hovertemplate = "%{label}<br>R$ %{value:,.2f}<br>%{percent}<extra></extra>"
+        elif getattr(trace, "x", None) is not None:
+            valores_x = list(trace.x)
+            if valores_x and all(isinstance(x, str) and len(x) == 7 and x[4] == "-" for x in valores_x):
+                trace.x = [mes_br(x) for x in valores_x]
+            trace.hovertemplate = "%{x}<br>R$ %{y:,.2f}<extra></extra>"
     cor_texto = "#E2E8F0" if dark_mode else "#1E1B4B"
     cor_grid = "rgba(148, 163, 184, 0.14)" if dark_mode else "rgba(15, 23, 42, 0.06)"
     fig.update_layout(
@@ -540,7 +571,6 @@ def aplicar_tema_plotly_sem_animacao(fig, dark_mode: bool = False, altura: int =
     )
     fig.update_yaxes(gridcolor=cor_grid)
     return fig
-
 
 
 def renderizar_topbar(nome_usr: str, titulo_tela: str):
@@ -994,7 +1024,7 @@ def renderizar_secao_cartoes(
             novo_cc_tit = str(row_ed_c["titular"]) if em_edicao_c else "Família / Casa"
             with cc4:
                 lim_init = float(row_ed_c["limite_total"]) if em_edicao_c else 5000.0
-                novo_cc_lim = st.number_input("Limite Total (R$)", min_value=0.0, value=lim_init, step=500.0, format="%.2f", key="cfg_add_cc_lim")
+                novo_cc_lim = entrada_moeda("Limite Total (R$)", min_value=0.0, value=lim_init, step=500.0, format="%.2f", key="cfg_add_cc_lim")
             with cc5:
                 fech_init = int(row_ed_c["dia_fechamento"]) if em_edicao_c else 4
                 novo_cc_fech = st.number_input("Dia Fech.", min_value=1, max_value=31, value=fech_init, step=1, key="cfg_add_cc_fech")
@@ -1007,7 +1037,7 @@ def renderizar_secao_cartoes(
                                        key="cfg_cc_aliases", help="Vincula nomes antigos ao cartão sem alterar os lançamentos.")
             b_c1, b_c2 = st.columns([2, 1]) if em_edicao_c else [st.container(), None]
             with b_c1:
-                if st.button("Salvar Cartão", type="primary", width="stretch", key="cfg_btn_add_cc"):
+                if st.button("Salvar Cartão", type="primary", width="stretch", key="cfg_btn_add_cc", disabled=novo_cc_lim is None):
                     if not novo_cartao_nome.strip():
                         st.warning("Informe o nome do cartão.")
                     else:
@@ -1109,11 +1139,11 @@ def renderizar_secao_metas(
                 orc_sub_sel = st.selectbox("Subcategoria", subs_o, index=idx_sub_o, key="cfg_orc_sub")
             with oc3:
                 lim_o_init = float(row_ed_o["limite_mensal"]) if em_edicao_o else 1000.0
-                orc_lim_val = st.number_input("Limite Mensal (R$)", min_value=0.0, value=lim_o_init, step=100.0, format="%.2f", key="cfg_orc_lim")
+                orc_lim_val = entrada_moeda("Limite Mensal (R$)", min_value=0.0, value=lim_o_init, step=100.0, format="%.2f", key="cfg_orc_lim")
 
             b_o1, b_o2 = st.columns([2, 1]) if em_edicao_o else [st.container(), None]
             with b_o1:
-                if st.button("Salvar Meta", type="primary", width="stretch", key="cfg_btn_add_orc"):
+                if st.button("Salvar Meta", type="primary", width="stretch", key="cfg_btn_add_orc", disabled=orc_lim_val is None):
                     df_o_base = df_orc.copy() if not df_orc.empty else pd.DataFrame()
                     if em_edicao_o and not df_o_base.empty:
                         df_o_base = df_o_base.drop(index=idx_ed_o)
@@ -1606,6 +1636,7 @@ try:
     df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes, hora_sync = carregar_dados()
     df_faturas = carregar_faturas()
     df_rateios = carregar_rateios()
+    df_grupos_gastos = carregar_grupos_gastos()
 except Exception:
     st.warning("A API do Google Sheets atingiu o limite temporário de leitura por minuto. Aguarde alguns segundos e tente de novo.")
     if st.button("Recarregar dados", type="primary"):
@@ -1616,6 +1647,7 @@ except Exception:
 st.session_state["historico_financeiro"] = df_lanc
 st.session_state["faturas_conciliadas"] = df_faturas
 st.session_state["rateios_financeiros"] = df_rateios
+st.session_state["grupos_gastos"] = df_grupos_gastos
 
 feedback_op = st.session_state.pop("feedback_operacao", "")
 if feedback_op:
@@ -1831,7 +1863,7 @@ elif menu_ativo == "lancar":
             with m_c1:
                 man_tipo = st.selectbox("Natureza", ["Despesa", "Receita"], key="man_tipo")
             with m_c2:
-                man_valor = st.number_input("Valor (R$)", min_value=0.01, step=10.0, format="%.2f", key="man_valor")
+                man_valor = entrada_moeda("Valor (R$)", min_value=0.01, step=10.0, format="%.2f", key="man_valor")
             with m_c3:
                 man_data = st.date_input("Data", value=hoje_local(), format="DD/MM/YYYY", key="man_data")
 
@@ -1864,7 +1896,7 @@ elif menu_ativo == "lancar":
                 subs_man = mapa_cats.get(man_cat, ["Geral"])
                 man_sub = st.selectbox("Subcategoria", subs_man, key="man_sub")
 
-            if st.button("Salvar Lançamento", type="primary", width="stretch", key="man_salvar_btn"):
+            if st.button("Salvar Lançamento", type="primary", width="stretch", key="man_salvar_btn", disabled=man_valor is None):
                 if not man_desc.strip():
                     st.warning("Informe a descrição do lançamento.")
                 else:
@@ -1885,7 +1917,7 @@ elif menu_ativo == "lancar":
                         "subcategoria": man_sub,
                         "arquivo_origem": f"Manual ({nome_usuario_logado})",
                     }])
-                    salvar_lancamentos(df_manual)
+                    salvar_lancamentos(ajustar_competencias(df_manual, df_cartoes, df_faturas))
                     st.session_state["ultimo_mes_importado"] = mes_str
                     st.session_state["mes_sel_painel"] = mes_str
                     st.session_state["feedback_operacao"] = "Lançamento salvo com sucesso!"
@@ -1901,32 +1933,23 @@ elif menu_ativo == "extrato":
     if df_lanc.empty:
         st.info("Ainda não há lançamentos gravados.")
     else:
-        f_col1, f_col2, f_col4 = st.columns([1.4, 1, 1])
         filtro_tit_ext = "Todos"
-        with f_col1:
-            busca = st.text_input("Buscar lançamento", placeholder="Ex: Supermercado, Uber...", key="ext_filtro_busca")
-        with f_col2:
-            filtro_mes_ext = st.selectbox(
-                "Mês",
-                ["Todos"] + sorted(df_lanc["mes_ref"].unique().tolist(), reverse=True),
-                key="ext_filtro_mes",
-            )
-        with f_col4:
-            filtro_cat_ext = st.selectbox(
-                "Categoria",
-                ["Todas"] + sorted(df_lanc["categoria"].unique().tolist()),
-                key="ext_filtro_categoria",
-            )
+        busca = st.text_input("Buscar lançamento", placeholder="Ex: Supermercado, Uber...", key="ext_filtro_busca")
+        with st.popover("Filtros do extrato", icon=":material/filter_list:", width="stretch"):
+            filtro_mes_ext = st.selectbox("Mês", ["Todos"] + sorted(df_lanc["mes_ref"].unique().tolist(), reverse=True),
+                                        key="ext_filtro_mes", format_func=lambda m: m if m == "Todos" else mes_br(m))
+            filtro_cat_ext = st.selectbox("Categoria", ["Todas"] + sorted(df_lanc["categoria"].unique().tolist()), key="ext_filtro_categoria")
 
         df_view = df_lanc.sort_values(["data", "id_transacao"], ascending=[False, False]).copy()
         if busca.strip():
-            df_view = df_view[df_view["descricao"].str.contains(busca, case=False, na=False)]
+            df_view = df_view[df_view["descricao"].str.contains(busca, case=False, na=False, regex=False)]
         if filtro_mes_ext != "Todos":
             df_view = df_view[df_view["mes_ref"] == filtro_mes_ext]
         if filtro_tit_ext != "Todos":
             df_view = df_view[df_view["titular"] == filtro_tit_ext]
         if filtro_cat_ext != "Todas":
-            df_view = df_view[df_view["categoria"] == filtro_cat_ext]
+            ids_rateados = df_rateios.loc[df_rateios["categoria"].eq(filtro_cat_ext), "id_transacao"] if not df_rateios.empty else []
+            df_view = df_view[df_view["categoria"].eq(filtro_cat_ext) | df_view["id_transacao"].isin(ids_rateados)]
 
         rec_f = df_view[df_view["tipo"] == "Receita"]["valor"].sum()
         desp_f = df_view[df_view["tipo"] == "Despesa"]["valor"].sum()
@@ -1961,71 +1984,10 @@ elif menu_ativo == "extrato":
             unsafe_allow_html=True,
         )
 
-        opcoes_ext_view = (
-            ["Linha do tempo", "Editar e dividir"]
-            if perfil_usuario_logado != "Visualizador"
-            else ["Linha do tempo"]
-        )
-        modo_extrato = seletor_pilulas(
-            "Visualização",
-            opcoes_ext_view,
-            "Linha do tempo",
-            key="ext_modo_visualizacao",
-        )
-
-        if modo_extrato == "Linha do tempo":
-            st.caption(f"Mostrando {min(len(df_view), 80)} de {len(df_view)} transações.")
-            blocos_tx = []
-            data_anterior = None
-
-            for _, r in df_view.head(80).iterrows():
-                data_atual = str(r["data"])[:10]
-                if data_atual != data_anterior:
-                    blocos_tx.append(f'<div class="mb-date-header">{html.escape(formatar_data_grupo_mobills(data_atual))}</div>')
-                    data_anterior = data_atual
-
-                cat = str(r["categoria"])
-                sub = str(r["subcategoria"])
-                icone, cor_ic, bg_ic = CATEGORIA_STYLE.get(cat, ("💳", "#820AD1", "#F4E9FC"))
-                desc_safe = html.escape(str(r["descricao"]))
-                tit_safe = html.escape(str(r["titular"]))
-                conta_raw = str(r["conta"])
-                conta_safe = html.escape(conta_raw)
-                inst_tx = mapa_inst_contas.get(conta_raw.strip().lower(), inferir_instituicao_por_nome(conta_raw))
-                logo_tx_uri, _ = gerar_logo_instituicao_uri(inst_tx)
-                partes_tx = df_rateios[df_rateios["id_transacao"].astype(str).eq(str(r["id_transacao"]))] if not df_rateios.empty else pd.DataFrame()
-                cat_sub_safe = html.escape(" | ".join(f"{p['categoria']} › {p['subcategoria']}" for _, p in partes_tx.iterrows()) if not partes_tx.empty else f"{cat} › {sub}")
-                nat_fluxo = classificar_natureza_fluxo(r)
-                badge_fluxo_html = (
-                    f'<span class="mb-tag-user">🏦 {html.escape(nat_fluxo)}</span>'
-                    if nat_fluxo != "Operacional"
-                    else ""
-                )
-                eh_rec = r["tipo"] == "Receita"
-                sinal = "+" if eh_rec else "-"
-                cls_val = "rec" if eh_rec else "desp"
-
-                blocos_tx.append(
-                    f'<div class="mb-tx-card">'
-                    f'<div class="mb-tx-left">'
-                    f'<div class="mb-tx-icon" style="background:{bg_ic}; color:{cor_ic};">{icone}</div>'
-                    f'<div class="mb-tx-body">'
-                    f'<div class="mb-tx-title">{desc_safe}</div>'
-                    f'<div class="mb-tx-sub">'
-                    f'<span class="mb-tag-cat">{cat_sub_safe}</span>'
-                    f'{badge_fluxo_html}'
-                    f'<span class="mb-tag-user">👤 {tit_safe}</span>'
-                    f'<span class="mb-tag-conta"><img src="{logo_tx_uri}" class="mb-bank-img-sm"/> {conta_safe}</span>'
-                    f'</div>'
-                    f'</div>'
-                    f'</div>'
-                    f'<div class="mb-tx-val {cls_val}">{sinal} {formatar_brl(r["valor"], ocultar_valores)}</div>'
-                    f'</div>'
-                )
-            st.markdown("".join(blocos_tx), unsafe_allow_html=True)
-
-        else:
-            tela_editar_lancamento(df_view, df_lanc, mapa_cats, df_rateios, ocultar_valores)
+        renderizar_extrato(df_view, df_lanc, mapa_cats, df_rateios,
+                           pode_editar=_perfil_pode_editar(perfil_usuario_logado), ocultar=ocultar_valores,
+                           estilos=CATEGORIA_STYLE,
+                           obter_logo=lambda conta: gerar_logo_instituicao_uri(mapa_inst_contas.get(str(conta).strip().lower(), inferir_instituicao_por_nome(conta)))[0])
 
 # ==============================================================================
 # TELA 4: HUB "MAIS" & SUB-TELAS (CARTÕES, METAS, CATEGORIAS, DE-PARA, MEMBROS, USUÁRIOS)

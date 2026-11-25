@@ -63,6 +63,46 @@ def mudar_mes(d, meses):
     return dia_mes(n // 12, n % 12 + 1, d.day)
 
 
+def competencia_fatura(mes_vencimento):
+    """Política gerencial da família: gastos no mês anterior ao vencimento."""
+    return mudar_mes(date.fromisoformat(mes_vencimento + "-01"), -1).strftime("%Y-%m")
+
+
+def ajustar_competencias(lancamentos, cartoes, faturas=None):
+    from ptbr import data_iso, mes_iso
+    df = lancamentos.copy()
+    if df.empty:
+        return df
+    configs = {r["cartao"]: r for _, r in agrupar_cartoes(cartoes).iterrows()}
+    referencias = {}
+    if faturas is not None:
+        for _, f in faturas.fillna("").iterrows():
+            cc = resolver_cartao(f["cartao"], cartoes)
+            if cc and f.get("mes_fatura"):
+                referencias[(cc, f["mes_fatura"])] = f.get("mes_competencia") or competencia_fatura(f["mes_fatura"])
+    for i, r in df.iterrows():
+        cc = resolver_cartao(r.get("conta", ""), cartoes)
+        if not cc or r.get("categoria") == "Pagamento de fatura":
+            continue
+        try:
+            mes = mes_iso(r.get("mes_fatura", ""))
+        except ValueError:
+            data = data_iso(r.get("data", ""))
+            if not data:
+                continue
+            cfg = configs[cc]
+            mes = mes_da_compra(date.fromisoformat(data), cfg["dia_fechamento"], cfg["dia_vencimento"])
+        competencia = referencias.get((cc, mes))
+        if not competencia and r.get("base_limite") and (cc, r["base_limite"]) in referencias:
+            base = date.fromisoformat(str(r["base_limite"]) + "-01")
+            destino = date.fromisoformat(mes + "-01")
+            delta = (destino.year-base.year)*12 + destino.month-base.month
+            competencia = mudar_mes(date.fromisoformat(referencias[(cc, r["base_limite"])] + "-01"), delta).strftime("%Y-%m")
+        df.at[i, "mes_fatura"] = mes
+        df.at[i, "mes_ref"] = competencia or competencia_fatura(mes)
+    return df
+
+
 def ciclo_fatura(mes, fechamento, vencimento):
     base = date.fromisoformat(mes + "-01")
     vence = dia_mes(base.year, base.month, vencimento)
@@ -135,6 +175,7 @@ def resumo_faturas(lancamentos, cartoes, mes, hoje=None, faturas=None):
         usado = max(0., round(-compras["_sinal"].sum() + pagamentos["_sinal"].sum(), 2))
         inicio, fecha, vence = ciclo_fatura(mes, c["dia_fechamento"], c["dia_vencimento"])
         conciliacao = "Sem fatura PDF"
+        competencia = competencia_fatura(mes)
         base_limite_data = ""
         registros = faturas.copy().fillna("") if faturas is not None else pd.DataFrame()
         if not registros.empty:
@@ -147,6 +188,7 @@ def resumo_faturas(lancamentos, cartoes, mes, hoje=None, faturas=None):
                 fecha = date.fromisoformat(oficial["fechamento"])
                 vence = date.fromisoformat(oficial["vencimento"])
                 conciliacao = oficial["status"]
+                competencia = oficial.get("mes_competencia") or competencia
                 if conciliacao == "Mês conciliado":
                     confirmados = itens.get("status_conciliacao", pd.Series("", index=itens.index)).eq("Conciliado")
                     if not confirmados.all() or abs(-itens.loc[confirmados, "_sinal"].sum() - total) > .01:
@@ -178,7 +220,7 @@ def resumo_faturas(lancamentos, cartoes, mes, hoje=None, faturas=None):
         rows.append(dict(cartao=nome, titular=c["titular"], limite=float(c["limite_total"]),
                          utilizado=usado, disponivel=float(c["limite_total"]) - usado,
                          total=total, pago=pago, a_pagar=pendente, fechamento=fecha,
-                         vencimento=vence, status=status, conciliacao=conciliacao, base_limite_data=base_limite_data))
+                         vencimento=vence, status=status, conciliacao=conciliacao, base_limite_data=base_limite_data, competencia=competencia))
     return pd.DataFrame(rows)
 
 

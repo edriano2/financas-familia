@@ -6,13 +6,14 @@ from difflib import SequenceMatcher
 from datetime import date
 import pandas as pd
 import pdfplumber
-from financeiro import normalizar, mudar_mes, mes_da_compra, agrupar_cartoes, resolver_cartao, nome_agrupado
+from ptbr import moeda_br
+from financeiro import normalizar, mudar_mes, mes_da_compra, agrupar_cartoes, resolver_cartao, nome_agrupado, competencia_fatura
 
 EXTRAS = ["origem_importacao", "chave_origem", "conta_origem", "conta_bancaria_id",
           "parcela_atual", "parcelas_total", "status_conciliacao", "base_limite",
           "classificacao_manual", "regra_aplicada", "regra_status", "ids_importacao"]
 FATURA_COLUNAS = ["cartao", "mes_fatura", "fechamento", "vencimento", "total_fatura",
-                  "limite_total", "limite_utilizado", "total_futuro", "status", "arquivo_origem", "hash_arquivo"]
+                  "limite_total", "limite_utilizado", "total_futuro", "status", "arquivo_origem", "hash_arquivo", "mes_competencia"]
 
 
 def _dinheiro(s):
@@ -80,7 +81,7 @@ def ler_fatura_itau(conteudo, cartao, arquivo, titular="Família / Casa"):
                         descricao_item = f"{descricao} ({numero_mes}/{quantidade})" if quantidade else descricao
                         chave = f"{mes_item}|{numero_mes}|{quantidade}|{len(futuros) if proxima else len(atuais)}"
                         registro = dict(id_transacao=gerar_hash_transacao(data_compra.isoformat(), descricao_item, abs(valor), cartao, chave),
-                            data=data_compra.isoformat(), mes_ref=mes_item, mes_fatura=mes_item, conta=cartao,
+                            data=data_compra.isoformat(), mes_ref=competencia_fatura(mes_item), mes_fatura=mes_item, conta=cartao,
                             titular=titular, descricao=descricao_item, valor=abs(valor), tipo="Receita" if valor < 0 else "Despesa",
                             categoria="A Classificar", subcategoria="Geral", arquivo_origem=arquivo,
                             origem_importacao="PDF Itaú", conta_origem=cartao, parcela_atual=str(numero_mes) if quantidade else "",
@@ -92,12 +93,12 @@ def ler_fatura_itau(conteudo, cartao, arquivo, titular="Família / Casa"):
     soma = round(sum(-r["valor"] if r["tipo"] == "Receita" else r["valor"] for r in atuais), 2)
     soma_futuro = round(futuro["valor"].sum(), 2) if len(futuro) else 0.
     if abs(soma - total) > .01:
-        raise ValueError(f"Leitura incompleta: itens somam R$ {soma:.2f}, mas o PDF informa R$ {total:.2f}. Nenhuma gravação foi feita.")
+        raise ValueError(f"Leitura incompleta: itens somam {moeda_br(soma)}, mas o PDF informa {moeda_br(total)}. Nenhuma gravação foi feita.")
     if total_futuro is not None and abs(soma_futuro - total_futuro) > .01:
         raise ValueError("As parcelas futuras não conferem com o total do PDF. Revise o arquivo antes de gravar.")
     fatura = dict(cartao=cartao, mes_fatura=mes, fechamento=fecha.isoformat(), vencimento=vence.isoformat(),
                   total_fatura=total, limite_total=limite or 0., limite_utilizado=utilizado if utilizado is not None else total + soma_futuro,
-                  total_futuro=soma_futuro, status="Conciliada", arquivo_origem=arquivo, hash_arquivo=hashlib.sha256(conteudo).hexdigest())
+                  total_futuro=soma_futuro, status="Conciliada", arquivo_origem=arquivo, hash_arquivo=hashlib.sha256(conteudo).hexdigest(), mes_competencia=competencia_fatura(mes))
     return dict(atuais=atual, futuros=futuro, fatura=fatura)
 
 
@@ -119,7 +120,7 @@ def padronizar_importacao(df, cartoes, cartao_csv=""):
                 mes_primeira = mes_da_compra(date.fromisoformat(r["data"]), config["dia_fechamento"], config["dia_vencimento"])
                 parcela, _ = _parcela(r)
                 df.at[i, "mes_fatura"] = mudar_mes(date.fromisoformat(mes_primeira + "-01"), max(0, parcela - 1)).strftime("%Y-%m")
-            df.at[i, "mes_ref"] = df.at[i, "mes_fatura"]
+            df.at[i, "mes_ref"] = competencia_fatura(df.at[i, "mes_fatura"])
             if not r["status_conciliacao"]:
                 df.at[i, "status_conciliacao"] = "Provisório"
         else:

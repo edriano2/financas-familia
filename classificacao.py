@@ -11,7 +11,8 @@ MODOS = ["Contém", "Começa com", "Exato", "Todas as palavras"]
 
 def centavos(valor):
     try:
-        d = Decimal(str(valor))
+        from ptbr import numero_ptbr
+        d = Decimal(str(numero_ptbr(valor))) if isinstance(valor, str) else Decimal(str(valor))
         if not d.is_finite():
             raise ValueError("Informe valores numéricos válidos.")
         return int((d * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
@@ -106,7 +107,8 @@ def validar_rateio(transacao, partes, mapa_categorias):
         valores.append(valor)
     diferenca = centavos(transacao["valor"]) - sum(valores)
     if diferenca:
-        raise ValueError(f"A soma das partes deve ser igual ao lançamento. Diferença: R$ {diferenca/100:.2f}.")
+        from ptbr import moeda_br
+        raise ValueError(f"A soma das partes deve ser igual ao lançamento. Diferença: {moeda_br(diferenca/100)}.")
     partes["valor"] = [v/100 for v in valores]
     partes["id_transacao"] = str(transacao["id_transacao"])
     return partes[RATEIO_COLUNAS]
