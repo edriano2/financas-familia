@@ -7,6 +7,8 @@ import textwrap
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+from financeiro import hoje_local, preparar, resolver_cartao, nome_agrupado
+from telas_financeiras import cards_faturas, tela_faturas, tela_relatorios
 from google_services import (
     adicionar_categoria_subcategoria,
     carregar_dados,
@@ -295,7 +297,7 @@ def formatar_mes_extenso(mes_ref: str) -> str:
 def formatar_data_grupo_mobills(data_str: str) -> str:
     try:
         dt = datetime.strptime(data_str[:10], "%Y-%m-%d").date()
-        hoje = date.today()
+        hoje = hoje_local()
         if dt == hoje:
             return f"Hoje • {dt.strftime('%d/%m/%Y')}"
         if dt == hoje - timedelta(days=1):
@@ -328,16 +330,17 @@ def obter_saudacao_horario() -> str:
 
 TELAS_VALIDAS = {
     "inicio", "extrato", "lancar", "analises", "mais",
-    "cartoes", "metas", "categorias", "depara", "membros", "conta",
+    "cartoes", "metas", "categorias", "depara", "membros", "conta", "relatorios",
 }
-TELAS_DO_MENU_MAIS = {"cartoes", "metas", "categorias", "depara", "membros", "conta"}
+TELAS_DO_MENU_MAIS = {"cartoes", "metas", "categorias", "depara", "membros", "conta", "relatorios"}
 TITULOS_TELA = {
     "inicio": "Resumo do mês",
     "extrato": "Extrato",
     "lancar": "Novo lançamento",
     "analises": "Análises",
     "mais": "Mais opções",
-    "cartoes": "Cartões de crédito",
+    "cartoes": "Cartões e faturas",
+    "relatorios": "DRE e Fluxo de Caixa",
     "metas": "Metas e planejamento",
     "categorias": "Categorias",
     "depara": "Regras automáticas",
@@ -421,7 +424,7 @@ def verificar_acesso() -> bool:
             with st.form("form_login"):
                 usr_in = st.text_input("Usuário", placeholder="Seu usuário", key="login_usr_input")
                 senha_in = st.text_input("Senha", type="password", placeholder="Sua senha", key="login_pwd_input")
-                enviou = st.form_submit_button("Entrar", type="primary", use_container_width=True)
+                enviou = st.form_submit_button("Entrar", type="primary", width="stretch")
 
             if enviou:
                 usr_clean = str(usr_in or "").strip().lower()
@@ -447,7 +450,7 @@ def verificar_acesso() -> bool:
                 st.button(
                     "Primeiro acesso? Criar conta",
                     key="login_ir_cadastro",
-                    use_container_width=True,
+                    width="stretch",
                     on_click=lambda: st.session_state.update({"login_criando_conta": True}),
                 )
         else:
@@ -461,7 +464,7 @@ def verificar_acesso() -> bool:
                     "O administrador pode alterar o perfil depois.</div>",
                     unsafe_allow_html=True,
                 )
-                criou = st.form_submit_button("Criar conta e entrar", type="primary", use_container_width=True)
+                criou = st.form_submit_button("Criar conta e entrar", type="primary", width="stretch")
 
             if criou:
                 u_clean = str(novo_usr or "").strip().lower().replace(" ", "")
@@ -489,7 +492,7 @@ def verificar_acesso() -> bool:
                 st.button(
                     "Já tenho conta",
                     key="login_voltar",
-                    use_container_width=True,
+                    width="stretch",
                     on_click=lambda: st.session_state.update({"login_criando_conta": False}),
                 )
     return False
@@ -587,7 +590,7 @@ def renderizar_navegacao(perfil_usr: str) -> str:
                     icon=f":material/{icone}:",
                     key=f"nav_{chave}",
                     type="primary" if aba_destacada == chave else "secondary",
-                    use_container_width=True,
+                    width="stretch",
                     on_click=_definir_tela,
                     args=(chave,),
                 )
@@ -658,82 +661,9 @@ def renderizar_cartoes_credito_mobills(
     titular_sel: str,
     ocultar: bool,
 ):
-    if df_cartoes.empty:
-        st.caption("Cadastre os cartões da família em **Mais › Cartões de crédito** para acompanhar limite e fechamento.")
-        return
-
-    df_c = df_cartoes.copy()
-    if titular_sel != "Todos":
-        df_c = df_c[df_c["titular"].isin([titular_sel, "Família / Casa"])]
-
-    if df_c.empty:
-        st.caption("Nenhum cartão vinculado a este membro.")
-        return
-
-    hoje = date.today()
-    mes_corrente = hoje.strftime("%Y-%m")
-    blocos = []
-
-    for _, rc in df_c.iterrows():
-        nome_cartao = str(rc["cartao"]).strip()
-        inst_cartao = str(rc.get("instituicao", "") or "").strip() or inferir_instituicao_por_nome(nome_cartao)
-        logo_uri, _ = gerar_logo_instituicao_uri(inst_cartao)
-        tit_cartao = str(rc["titular"]).strip()
-        limite_tot = float(rc["limite_total"])
-        dia_fech = int(rc["dia_fechamento"])
-        dia_venc = int(rc["dia_vencimento"])
-
-        fatura_atual = df_desp_mes[
-            df_desp_mes["conta"].astype(str).str.strip().str.lower() == nome_cartao.lower()
-        ]["valor"].sum()
-
-        disponivel = limite_tot - fatura_atual
-        pct_uso = (fatura_atual / limite_tot * 100) if limite_tot > 0 else 0.0
-        largura = min(pct_uso, 100.0)
-
-        if pct_uso >= 90:
-            cor_barra = "#E5484D"
-        elif pct_uso >= 70:
-            cor_barra = "#F59E0B"
-        else:
-            cor_barra = "#820AD1"
-
-        if mes_sel < mes_corrente:
-            status_cls, status_txt = "closed", "Fatura fechada"
-        elif mes_sel > mes_corrente:
-            status_cls, status_txt = "open", "Fatura futura"
-        else:
-            if hoje.day < dia_fech:
-                status_cls, status_txt = "open", "Fatura aberta"
-            elif hoje.day == dia_fech:
-                status_cls, status_txt = "today", "Fecha hoje"
-            else:
-                status_cls, status_txt = "closed", "Fatura fechada"
-
-        blocos.append(
-            f"""
-            <div class="mb-cc-item">
-                <div class="mb-cc-top">
-                    <div class="mb-cc-left">
-                        <img src="{logo_uri}" class="mb-bank-img" alt="{html.escape(inst_cartao)}"/>
-                        <div style="min-width:0;">
-                            <div class="mb-cc-name">{html.escape(nome_cartao)} <span style="font-weight:500; font-size:0.74rem; opacity:0.78;">({html.escape(tit_cartao)})</span></div>
-                            <div class="mb-cc-dates">{html.escape(inst_cartao)} • Fecha dia {dia_fech:02d} • Vence dia {dia_venc:02d}</div>
-                        </div>
-                    </div>
-                    <span class="mb-cc-status {status_cls}">{status_txt}</span>
-                </div>
-                <div class="mb-progress-bg">
-                    <div class="mb-progress-bar" style="width: {largura:.1f}%; background: {cor_barra};"></div>
-                </div>
-                <div class="mb-cc-nums">
-                    <span>Fatura: <strong>{formatar_brl(fatura_atual, ocultar)}</strong> ({pct_uso:.1f}%)</span>
-                    <span>Disponível: <strong>{formatar_brl(disponivel, ocultar)}</strong></span>
-                </div>
-            </div>
-            """
-        )
-    st.markdown("".join(blocos), unsafe_allow_html=True)
+    # O cálculo usa o histórico completo, sem o filtro operacional do gráfico.
+    historico = st.session_state.get("historico_financeiro", df_desp_mes)
+    cards_faturas(historico, df_cartoes, mes_sel, ocultar)
 
 
 def renderizar_planejamento_mobills(comp_df: pd.DataFrame, ocultar: bool):
@@ -847,7 +777,7 @@ def renderizar_bloco_grafico_mobills(
                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
                 )
                 aplicar_tema_plotly_sem_animacao(fig_evo, dark_mode=modo_escuro, altura=280)
-                st.plotly_chart(fig_evo, use_container_width=True, config=PLOTLY_CONFIG, key="chart_evo_mobills")
+                st.plotly_chart(fig_evo, width="stretch", config=PLOTLY_CONFIG, key="chart_evo_mobills")
         else:
             if df_desp.empty:
                 st.info(f"Nenhuma despesa registrada em {formatar_mes_extenso(mes_sel)}.")
@@ -859,8 +789,11 @@ def renderizar_bloco_grafico_mobills(
                 else:
                     col_grp, modo_lista = "titular", "membro"
 
+                df_grafico = df_desp.copy()
+                if col_grp == "conta":
+                    df_grafico["conta"] = preparar(df_grafico, df_cartoes)["_grupo_conta"]
                 resumo_grp = (
-                    df_desp.groupby(col_grp, as_index=False)
+                    df_grafico.groupby(col_grp, as_index=False)
                     .agg(valor=("valor", "sum"), qtd=("id_transacao", "count"))
                     .sort_values("valor", ascending=False)
                     .reset_index(drop=True)
@@ -901,7 +834,7 @@ def renderizar_bloco_grafico_mobills(
                     ],
                 )
                 aplicar_tema_plotly_sem_animacao(fig_donut, dark_mode=modo_escuro, altura=245)
-                st.plotly_chart(fig_donut, use_container_width=True, config=PLOTLY_CONFIG, key=f"donut_{modo_lista}")
+                st.plotly_chart(fig_donut, width="stretch", config=PLOTLY_CONFIG, key=f"donut_{modo_lista}")
 
                 renderizar_lista_rankeada_mobills(
                     resumo_grp,
@@ -1068,9 +1001,12 @@ def renderizar_secao_cartoes(
                 venc_init = int(row_ed_c["dia_vencimento"]) if em_edicao_c else 11
                 novo_cc_venc = st.number_input("Dia Venc.", min_value=1, max_value=31, value=venc_init, step=1, key="cfg_add_cc_venc")
 
+            aliases_cc = st.text_input("Outros nomes usados no extrato (separe com ;)",
+                                       value=str(row_ed_c.get("aliases", "") or "") if em_edicao_c else "",
+                                       key="cfg_cc_aliases", help="Vincula nomes antigos ao cartão sem alterar os lançamentos.")
             b_c1, b_c2 = st.columns([2, 1]) if em_edicao_c else [st.container(), None]
             with b_c1:
-                if st.button("Salvar Cartão", type="primary", use_container_width=True, key="cfg_btn_add_cc"):
+                if st.button("Salvar Cartão", type="primary", width="stretch", key="cfg_btn_add_cc"):
                     if not novo_cartao_nome.strip():
                         st.warning("Informe o nome do cartão.")
                     else:
@@ -1087,6 +1023,7 @@ def renderizar_secao_cartoes(
                             "limite_total": float(novo_cc_lim),
                             "dia_fechamento": int(novo_cc_fech),
                             "dia_vencimento": int(novo_cc_venc),
+                            "aliases": aliases_cc.strip(),
                         }])
                         salvar_cartoes_tabela(pd.concat([df_base_cc, novo_row_cc], ignore_index=True))
                         st.session_state.pop("edit_cartao_idx", None)
@@ -1094,7 +1031,7 @@ def renderizar_secao_cartoes(
                         st.rerun()
             if em_edicao_c and b_c2 is not None:
                 with b_c2:
-                    if st.button("Cancelar", use_container_width=True, key="cfg_btn_cancel_cc"):
+                    if st.button("Cancelar", width="stretch", key="cfg_btn_cancel_cc"):
                         st.session_state.pop("edit_cartao_idx", None)
                         st.rerun()
 
@@ -1175,7 +1112,7 @@ def renderizar_secao_metas(
 
             b_o1, b_o2 = st.columns([2, 1]) if em_edicao_o else [st.container(), None]
             with b_o1:
-                if st.button("Salvar Meta", type="primary", use_container_width=True, key="cfg_btn_add_orc"):
+                if st.button("Salvar Meta", type="primary", width="stretch", key="cfg_btn_add_orc"):
                     df_o_base = df_orc.copy() if not df_orc.empty else pd.DataFrame()
                     if em_edicao_o and not df_o_base.empty:
                         df_o_base = df_o_base.drop(index=idx_ed_o)
@@ -1193,7 +1130,7 @@ def renderizar_secao_metas(
                     st.rerun()
             if em_edicao_o and b_o2 is not None:
                 with b_o2:
-                    if st.button("Cancelar", use_container_width=True, key="cfg_btn_cancel_orc"):
+                    if st.button("Cancelar", width="stretch", key="cfg_btn_cancel_orc"):
                         st.session_state.pop("edit_orc_idx", None)
                         st.rerun()
 
@@ -1306,7 +1243,7 @@ def renderizar_secao_categorias(
 
             b_ct1, b_ct2 = st.columns([2, 1]) if em_edicao_ct else [st.container(), None]
             with b_ct1:
-                if st.button("Salvar Categoria / Subcategoria", type="primary", use_container_width=True, key="cfg_salvar_cat_btn"):
+                if st.button("Salvar Categoria / Subcategoria", type="primary", width="stretch", key="cfg_salvar_cat_btn"):
                     if not cat_nova.strip():
                         st.warning("Digite o nome da categoria.")
                     else:
@@ -1323,7 +1260,7 @@ def renderizar_secao_categorias(
                         st.rerun()
             if em_edicao_ct and b_ct2 is not None:
                 with b_ct2:
-                    if st.button("Cancelar", use_container_width=True, key="cfg_btn_cancel_cat"):
+                    if st.button("Cancelar", width="stretch", key="cfg_btn_cancel_cat"):
                         st.session_state.pop("edit_cat_idx", None)
                         st.rerun()
 
@@ -1429,7 +1366,7 @@ def renderizar_secao_depara(
 
             b_r1, b_r2 = st.columns([2, 1]) if em_edicao_r else [st.container(), None]
             with b_r1:
-                if st.button("Salvar Regra De-Para", type="primary", use_container_width=True, key="cfg_btn_save_reg"):
+                if st.button("Salvar Regra De-Para", type="primary", width="stretch", key="cfg_btn_save_reg"):
                     if not kw_in.strip():
                         st.warning("Informe a palavra-chave.")
                     else:
@@ -1447,7 +1384,7 @@ def renderizar_secao_depara(
                         st.rerun()
             if em_edicao_r and b_r2 is not None:
                 with b_r2:
-                    if st.button("Cancelar", use_container_width=True, key="cfg_btn_cancel_reg"):
+                    if st.button("Cancelar", width="stretch", key="cfg_btn_cancel_reg"):
                         st.session_state.pop("edit_regra_idx", None)
                         st.rerun()
 
@@ -1520,7 +1457,7 @@ def renderizar_secao_membros(
                 )
             b_m1, b_m2 = st.columns([2, 1]) if em_edicao_m else [st.container(), None]
             with b_m1:
-                if st.button("Salvar Membro", type="primary", use_container_width=True, key="cfg_btn_add_mem"):
+                if st.button("Salvar Membro", type="primary", width="stretch", key="cfg_btn_add_mem"):
                     if novo_mem_nome.strip():
                         if em_edicao_m:
                             df_m_mod = df_membros.copy()
@@ -1538,7 +1475,7 @@ def renderizar_secao_membros(
                         st.rerun()
             if em_edicao_m and b_m2 is not None:
                 with b_m2:
-                    if st.button("Cancelar", use_container_width=True, key="cfg_btn_cancel_mem"):
+                    if st.button("Cancelar", width="stretch", key="cfg_btn_cancel_mem"):
                         st.session_state.pop("edit_membro_idx", None)
                         st.rerun()
 
@@ -1554,7 +1491,7 @@ def renderizar_secao_alterar_propria_senha(usuario_logado: str):
         nova_senha = st.text_input("Nova Senha", type="password", placeholder="Mínimo 4 caracteres", key="self_pwd_nova")
         conf_nova = st.text_input("Confirmar Nova Senha", type="password", key="self_pwd_conf")
 
-        if st.button("Atualizar Minha Senha", type="primary", use_container_width=True, key="self_pwd_btn"):
+        if st.button("Atualizar Minha Senha", type="primary", width="stretch", key="self_pwd_btn"):
             df_u = carregar_usuarios()
             idx_list = df_u.index[df_u["usuario"] == usuario_logado].tolist()
             if not idx_list:
@@ -1589,7 +1526,7 @@ def renderizar_inicio(
     pode_editar = _perfil_pode_editar(perfil_usuario)
 
     meses_com_dados = sorted(df_lanc["mes_ref"].dropna().unique().tolist(), reverse=True)
-    mes_atual = datetime.now().strftime("%Y-%m")
+    mes_atual = hoje_local().strftime("%Y-%m")
     meses_disponiveis = meses_com_dados if meses_com_dados else [mes_atual]
     if mes_atual not in meses_disponiveis:
         meses_disponiveis = sorted(list(set(meses_disponiveis + [mes_atual])), reverse=True)
@@ -1597,7 +1534,7 @@ def renderizar_inicio(
     if "mes_sel_painel" not in st.session_state or st.session_state["mes_sel_painel"] not in meses_disponiveis:
         ultimo_imp = st.session_state.get("ultimo_mes_importado")
         st.session_state["mes_sel_painel"] = (
-            ultimo_imp if ultimo_imp in meses_disponiveis else (meses_com_dados[0] if meses_com_dados else mes_atual)
+            ultimo_imp if ultimo_imp in meses_disponiveis else mes_atual
         )
 
     mes_sel = st.session_state["mes_sel_painel"]
@@ -1624,6 +1561,7 @@ def renderizar_inicio(
     transf_mes = 0.0
     if not df_mes_all.empty:
         df_mes_all["_fluxo_tipo"] = df_mes_all.apply(classificar_natureza_fluxo, axis=1)
+        df_mes_all.loc[df_mes_all["categoria"].eq("Pagamento de fatura"), "_fluxo_tipo"] = "Pagamento de fatura"
         df_mes_op = df_mes_all[df_mes_all["_fluxo_tipo"] == "Operacional"].copy()
         resgates_mes = df_mes_all[
             (df_mes_all["tipo"] == "Receita") & (df_mes_all["_fluxo_tipo"] == "Resgate Aplicação")
@@ -1674,7 +1612,7 @@ def renderizar_inicio(
             st.button(
                 "Adicionar lançamento",
                 type="primary",
-                use_container_width=True,
+                width="stretch",
                 key="home_vazio_lancar",
                 on_click=_definir_tela,
                 args=("lancar",),
@@ -1712,6 +1650,12 @@ def renderizar_inicio(
                 unsafe_allow_html=True,
             )
 
+    with cartao():
+        st.markdown("**Faturas do mês de vencimento**")
+        cards_faturas(df_lanc, df_cartoes, mes_sel, ocultar_valores)
+        st.button("Acompanhar e pagar faturas", key="home_faturas", width="stretch",
+                  on_click=_definir_tela, args=("cartoes",))
+
     # 4. Listas: onde mais gastou e últimas movimentações
     def _bloco_top_categorias():
         st.markdown('<div class="sec-title">Onde você mais gastou</div>', unsafe_allow_html=True)
@@ -1736,7 +1680,7 @@ def renderizar_inicio(
                 )
         st.button(
             "Ver análises completas",
-            use_container_width=True,
+            width="stretch",
             key="home_ver_analises",
             on_click=_definir_tela,
             args=("analises",),
@@ -1770,7 +1714,7 @@ def renderizar_inicio(
         st.markdown("".join(blocos_u), unsafe_allow_html=True)
         st.button(
             "Ver extrato completo",
-            use_container_width=True,
+            width="stretch",
             key="home_ver_extrato",
             on_click=_definir_tela,
             args=("extrato",),
@@ -1788,18 +1732,20 @@ def renderizar_inicio(
 
 
 def renderizar_hub_mais(eh_admin: bool):
+    st.button("DRE e Fluxo de Caixa", icon=":material/account_balance:",
+              key="hub_relatorios", width="stretch", on_click=_definir_tela, args=("relatorios",))
     st.markdown('<div class="hub-group">Cadastros</div>', unsafe_allow_html=True)
     with st.container(key="hub_cadastros"):
         st.button("Cartões de crédito", icon=":material/credit_card:", key="hub_btn_cartoes",
-                  use_container_width=True, on_click=_definir_tela, args=("cartoes",))
+                  width="stretch", on_click=_definir_tela, args=("cartoes",))
         st.button("Metas e planejamento", icon=":material/flag:", key="hub_btn_metas",
-                  use_container_width=True, on_click=_definir_tela, args=("metas",))
+                  width="stretch", on_click=_definir_tela, args=("metas",))
         st.button("Categorias", icon=":material/label:", key="hub_btn_cats",
-                  use_container_width=True, on_click=_definir_tela, args=("categorias",))
+                  width="stretch", on_click=_definir_tela, args=("categorias",))
         st.button("Regras automáticas", icon=":material/rule:", key="hub_btn_depara",
-                  use_container_width=True, on_click=_definir_tela, args=("depara",))
+                  width="stretch", on_click=_definir_tela, args=("depara",))
         st.button("Membros da família", icon=":material/group:", key="hub_btn_membros",
-                  use_container_width=True, on_click=_definir_tela, args=("membros",))
+                  width="stretch", on_click=_definir_tela, args=("membros",))
 
     st.markdown('<div class="hub-group">Conta</div>', unsafe_allow_html=True)
     with st.container(key="hub_conta"):
@@ -1807,7 +1753,7 @@ def renderizar_hub_mais(eh_admin: bool):
             "Usuários e acessos" if eh_admin else "Alterar minha senha",
             icon=":material/manage_accounts:" if eh_admin else ":material/lock:",
             key="hub_btn_conta",
-            use_container_width=True,
+            width="stretch",
             on_click=_definir_tela,
             args=("conta",),
         )
@@ -1828,11 +1774,11 @@ def renderizar_hub_mais(eh_admin: bool):
             on_change=lambda: st.session_state.update({"layout_celular": not st.session_state.get("w_layout_amplo", False)}),
         )
         st.button("Atualizar dados da planilha", icon=":material/sync:", key="hub_btn_sync",
-                  use_container_width=True, on_click=_atualizar_dados)
+                  width="stretch", on_click=_atualizar_dados)
 
     with st.container(key="hub_sair"):
         st.button("Sair da conta", icon=":material/logout:", key="hub_btn_sair",
-                  use_container_width=True, on_click=_sair)
+                  width="stretch", on_click=_sair)
 
 
 # ==============================================================================
@@ -1871,6 +1817,8 @@ except Exception:
         st.cache_data.clear()
         st.rerun()
     st.stop()
+
+st.session_state["historico_financeiro"] = df_lanc
 
 feedback_op = st.session_state.pop("feedback_operacao", "")
 if feedback_op:
@@ -1927,7 +1875,7 @@ if menu_ativo == "inicio":
 # ==============================================================================
 elif menu_ativo == "analises":
     meses_com_dados = sorted(df_lanc["mes_ref"].dropna().unique().tolist(), reverse=True)
-    mes_atual = datetime.now().strftime("%Y-%m")
+    mes_atual = hoje_local().strftime("%Y-%m")
     meses_disponiveis = meses_com_dados if meses_com_dados else [mes_atual]
     if mes_atual not in meses_disponiveis:
         meses_disponiveis = sorted(list(set(meses_disponiveis + [mes_atual])), reverse=True)
@@ -1935,7 +1883,7 @@ elif menu_ativo == "analises":
     if "mes_sel_painel" not in st.session_state or st.session_state["mes_sel_painel"] not in meses_disponiveis:
         ultimo_imp = st.session_state.get("ultimo_mes_importado")
         st.session_state["mes_sel_painel"] = (
-            ultimo_imp if ultimo_imp in meses_disponiveis else (meses_com_dados[0] if meses_com_dados else mes_atual)
+            ultimo_imp if ultimo_imp in meses_disponiveis else mes_atual
         )
 
     mes_sel = st.session_state["mes_sel_painel"]
@@ -1973,6 +1921,7 @@ elif menu_ativo == "analises":
 
     if not df_mes.empty:
         df_mes["_fluxo_tipo"] = df_mes.apply(classificar_natureza_fluxo, axis=1)
+        df_mes.loc[df_mes["categoria"].eq("Pagamento de fatura"), "_fluxo_tipo"] = "Pagamento de fatura"
         resgates_aplic_total = df_mes[
             (df_mes["tipo"] == "Receita") & (df_mes["_fluxo_tipo"] == "Resgate Aplicação")
         ]["valor"].sum()
@@ -2099,7 +2048,7 @@ elif menu_ativo == "lancar":
             with m_c2:
                 man_valor = st.number_input("Valor (R$)", min_value=0.01, step=10.0, format="%.2f", key="man_valor")
             with m_c3:
-                man_data = st.date_input("Data", value=date.today(), format="DD/MM/YYYY", key="man_data")
+                man_data = st.date_input("Data", value=hoje_local(), format="DD/MM/YYYY", key="man_data")
 
             m_c4, m_c5 = st.columns([1.5, 1])
             with m_c4:
@@ -2113,7 +2062,7 @@ elif menu_ativo == "lancar":
                 )
                 man_conta = st.text_input(
                     "Conta / Cartão",
-                    value=contas_sugeridas[0] if contas_sugeridas else "Itaú Personalité",
+                    value=contas_sugeridas[0] if contas_sugeridas else "Conta Itaú",
                     key="man_conta",
                 )
 
@@ -2131,7 +2080,7 @@ elif menu_ativo == "lancar":
                 subs_man = mapa_cats.get(man_cat, ["Geral"])
                 man_sub = st.selectbox("Subcategoria", subs_man, key="man_sub")
 
-            if st.button("Salvar Lançamento", type="primary", use_container_width=True, key="man_salvar_btn"):
+            if st.button("Salvar Lançamento", type="primary", width="stretch", key="man_salvar_btn"):
                 if not man_desc.strip():
                     st.warning("Informe a descrição do lançamento.")
                 else:
@@ -2170,19 +2119,34 @@ elif menu_ativo == "lancar":
             with col_i1:
                 nome_conta = st.text_input(
                     "Conta Padrão (se CSV não tiver Instituição)",
-                    value="Itaú Personalité",
+                    value="Conta Itaú",
                     placeholder="Ex: Itaú Personalité, Nubank",
                     key="imp_nome_conta",
                 )
             with col_i2:
                 titular_arquivo = st.selectbox("Titular Padrão do Arquivo", lista_titulares, index=0, key="imp_titular_padrao")
             with col_i3:
-                ano_fatura = st.number_input("Ano (PDF)", min_value=2020, max_value=2035, value=datetime.now().year, key="imp_ano_fatura")
+                ano_fatura = st.number_input("Ano (PDF)", min_value=2020, max_value=2035, value=hoje_local().year, key="imp_ano_fatura")
+
+            origem_importacao = st.selectbox("Origem dos lançamentos", ["Conta bancária", "Cartão de crédito"])
+            if origem_importacao == "Cartão de crédito":
+                if df_cartoes.empty:
+                    st.warning("Cadastre o cartão em Mais › Cartões antes de importar a fatura.")
+                    st.stop()
+                nome_conta = st.selectbox("Cartão da importação", df_cartoes["cartao"].tolist())
+                fatura_fixa = st.checkbox("Arquivo corresponde a uma fatura específica", value=True)
+                vencimento_importacao = st.date_input("Mês de vencimento da fatura", value=hoje_local().replace(day=1), format="DD/MM/YYYY")
+                st.caption("Marque fatura específica para PDFs e extratos com parcelas cuja data original da compra é antiga. Todas as linhas serão vinculadas ao mês de vencimento escolhido.")
+            else:
+                fatura_fixa = False
+                if resolver_cartao(nome_conta, df_cartoes):
+                    st.warning("Esse nome está cadastrado como cartão. Use um nome bancário distinto, por exemplo Conta Itaú.")
+                    st.stop()
 
             arquivo = st.file_uploader("Selecione o arquivo OFX, PDF ou CSV", type=["ofx", "pdf", "csv"], key="imp_file_uploader")
 
             if arquivo and nome_conta.strip():
-                if st.button("Processar Arquivo", type="primary", use_container_width=True, key="imp_processar_btn"):
+                if st.button("Processar Arquivo", type="primary", width="stretch", key="imp_processar_btn"):
                     file_bytes = arquivo.getvalue()
                     ext = arquivo.name.split(".")[-1].lower()
 
@@ -2200,6 +2164,10 @@ elif menu_ativo == "lancar":
                         )
                         mime = "application/pdf"
 
+                    if not df_lido.empty and origem_importacao == "Cartão de crédito":
+                        df_lido["conta"] = nome_conta
+                        if fatura_fixa:
+                            df_lido["mes_fatura"] = vencimento_importacao.strftime("%Y-%m")
                     if df_lido.empty:
                         st.warning("Não foi possível identificar lançamentos neste arquivo. Verifique o formato do OFX, PDF ou CSV.")
                     else:
@@ -2285,7 +2253,7 @@ elif menu_ativo == "lancar":
                                 palavra = " ".join(row["descricao"].split()[:2])
                                 novas_regras.append((palavra, cat_esc, sub_esc))
 
-                if st.button("Gravar no Google Sheets", type="primary", use_container_width=True, key="imp_gravar_sheets_btn"):
+                if st.button("Gravar no Google Sheets", type="primary", width="stretch", key="imp_gravar_sheets_btn"):
                     df_pend["titular"] = tits_escolhidos
                     df_pend["categoria"] = cats_escolhidas
                     df_pend["subcategoria"] = subs_escolhidas
@@ -2451,7 +2419,7 @@ elif menu_ativo == "extrato":
                         format_func=lambda k: opcoes_del_tx[k],
                         key="ext_sel_del_tx",
                     )
-                    if st.button("🗑️ Excluir Lançamento Selecionado", use_container_width=True, key="ext_btn_del_tx"):
+                    if st.button("🗑️ Excluir Lançamento Selecionado", width="stretch", key="ext_btn_del_tx"):
                         df_restante = df_lanc[df_lanc["id_transacao"] != tx_para_del].copy()
                         reescrever_lancamentos(df_restante)
                         st.session_state["feedback_operacao"] = "Lançamento excluído com sucesso!"
@@ -2462,7 +2430,7 @@ elif menu_ativo == "extrato":
 
             df_editado = st.data_editor(
                 df_view[["id_transacao", "data", "descricao", "titular", "categoria", "subcategoria", "conta", "tipo", "valor"]],
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
                 disabled=["id_transacao", "data", "descricao", "tipo", "valor"],
                 column_config={
@@ -2479,7 +2447,7 @@ elif menu_ativo == "extrato":
                 key="editor_lancamentos",
             )
 
-            if st.button("Salvar Alterações na Planilha", type="primary", use_container_width=True, key="ext_salvar_alteracoes_btn"):
+            if st.button("Salvar Alterações na Planilha", type="primary", width="stretch", key="ext_salvar_alteracoes_btn"):
                 mapa_edicao = df_editado.set_index("id_transacao")[["titular", "categoria", "subcategoria", "conta"]].to_dict("index")
                 df_atualizado = df_lanc.copy()
                 for idx, r in df_atualizado.iterrows():
@@ -2499,7 +2467,14 @@ elif menu_ativo == "extrato":
 elif menu_ativo == "mais":
     renderizar_hub_mais(eh_admin=eh_admin)
 
+elif menu_ativo == "relatorios":
+    tela_relatorios(df_lanc, df_cartoes, ocultar_valores)
+
 elif menu_ativo == "cartoes":
+    tela_faturas(df_lanc, df_cartoes, lista_titulares, salvar_lancamentos,
+                 _perfil_pode_editar(perfil_usuario_logado), ocultar_valores)
+    st.divider()
+    st.subheader("Cadastro dos cartões")
     renderizar_secao_cartoes(
         df_cartoes=df_cartoes,
         lista_titulares=lista_titulares,
@@ -2565,7 +2540,7 @@ elif menu_ativo == "conta":
                     key="adm_u_perfil",
                 )
 
-            if st.button("Cadastrar Usuário", type="primary", use_container_width=True, key="adm_btn_criar_usr"):
+            if st.button("Cadastrar Usuário", type="primary", width="stretch", key="adm_btn_criar_usr"):
                 u_login = adm_novo_usr.strip().lower().replace(" ", "")
                 if not adm_novo_nome.strip() or not u_login:
                     st.warning("Informe o nome e o login do usuário.")
@@ -2637,7 +2612,7 @@ elif menu_ativo == "conta":
 
                     b_u1, b_u2 = st.columns([1.5, 1])
                     with b_u1:
-                        if st.button("💾 Salvar Alterações", use_container_width=True, key=f"adm_save_u_{usr_id}"):
+                        if st.button("💾 Salvar Alterações", width="stretch", key=f"adm_save_u_{usr_id}"):
                             if nova_s_reset.strip() and len(nova_s_reset.strip()) < 4:
                                 st.warning("A nova senha deve ter pelo menos 4 caracteres.")
                             else:
@@ -2652,7 +2627,7 @@ elif menu_ativo == "conta":
                     with b_u2:
                         if st.button(
                             "🗑️ Excluir",
-                            use_container_width=True,
+                            width="stretch",
                             key=f"adm_del_u_{usr_id}",
                             disabled=(eh_ultimo_admin or usr_id == usuario_logado),
                         ):

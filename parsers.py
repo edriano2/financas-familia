@@ -412,6 +412,8 @@ def eh_transferencia_movimentacao(row) -> bool:
 
 
 def classificar_natureza_fluxo(row) -> str:
+    if str(row.get("categoria", "")).strip().casefold() == "pagamento de fatura":
+        return "Pagamento de fatura"
     if eh_resgate_investimento(row):
         return "Resgate Aplicação"
     if eh_transferencia_movimentacao(row):

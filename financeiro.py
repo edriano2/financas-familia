@@ -1,0 +1,173 @@
+"""Regras financeiras independentes da interface e do Google Sheets."""
+import calendar
+import re
+import unicodedata
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+
+
+def hoje_local():
+    return datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+
+
+def normalizar(texto):
+    return re.sub(r"[^a-z0-9]+", " ", unicodedata.normalize("NFKD", str(texto)).encode("ascii", "ignore").decode().lower()).strip()
+
+
+def nome_agrupado(nome, cartao=False):
+    n = normalizar(nome)
+    if "itau" in n and ("master" in n or cartao):
+        # Agrupa somente a família Mastercard; outros produtos permanecem separados.
+        if "master" in n:
+            return "Master Itaú"
+    if "itau" in n and not cartao and not any(x in n for x in ("master", "visa", "cartao", "credito")):
+        return "Conta Itaú"
+    return str(nome).strip()
+
+
+def agrupar_cartoes(cartoes):
+    if cartoes.empty:
+        return cartoes.copy()
+    c = cartoes.copy()
+    c["cartao"] = c["cartao"].map(lambda n: nome_agrupado(n, True))
+    # Limite compartilhado: nunca somar limites duplicados dos cartões adicionais.
+    return c.groupby("cartao", sort=False, as_index=False).agg(
+        instituicao=("instituicao", "first"), titular=("titular", lambda s: s.iloc[0] if s.nunique() == 1 else "Família / Casa"),
+        limite_total=("limite_total", "max"), dia_fechamento=("dia_fechamento", "first"), dia_vencimento=("dia_vencimento", "first"))
+
+
+def resolver_cartao(nome, cartoes):
+    nome = nome_agrupado(nome, True)
+    for _, r in cartoes.iterrows():
+        c = r["cartao"]
+        aliases = str(r.get("aliases", "") or "").split(";")
+        if any(normalizar(nome_agrupado(a, True)) == normalizar(nome) for a in [c, *aliases] if a.strip()):
+            return nome_agrupado(c, True)
+    return ""
+
+
+def dia_mes(ano, mes, dia):
+    return date(ano, mes, min(max(int(dia), 1), calendar.monthrange(ano, mes)[1]))
+
+
+def mudar_mes(d, meses):
+    n = d.year * 12 + d.month - 1 + meses
+    return dia_mes(n // 12, n % 12 + 1, d.day)
+
+
+def ciclo_fatura(mes, fechamento, vencimento):
+    base = date.fromisoformat(mes + "-01")
+    vence = dia_mes(base.year, base.month, vencimento)
+    base_fecha = mudar_mes(base, -1) if int(fechamento) >= int(vencimento) else base
+    fecha = dia_mes(base_fecha.year, base_fecha.month, fechamento)
+    anterior = mudar_mes(base_fecha, -1)
+    inicio = dia_mes(anterior.year, anterior.month, fechamento)
+    return inicio, fecha, vence
+
+
+def mes_da_compra(data_compra, fechamento, vencimento):
+    # Convenção explícita: compra no dia do fechamento entra nesta fatura.
+    base = data_compra.replace(day=1)
+    if data_compra > dia_mes(base.year, base.month, fechamento):
+        base = mudar_mes(base, 1)
+    if int(vencimento) <= int(fechamento):
+        base = mudar_mes(base, 1)
+    return base.strftime("%Y-%m")
+
+
+def preparar(lancamentos, cartoes):
+    from parsers import classificar_natureza_fluxo
+    df = lancamentos.copy()
+    for col in ("conta", "data", "tipo", "categoria", "subcategoria", "descricao", "cartao_fatura", "mes_fatura", "titular", "mes_ref"):
+        if col not in df:
+            df[col] = ""
+        df[col] = df[col].fillna("").astype(str)
+    if "valor" not in df:
+        df["valor"] = 0.0
+    df["valor"] = pd.to_numeric(df["valor"], errors="coerce").fillna(0).abs()
+    df["_data"] = pd.to_datetime(df["data"], errors="coerce")
+    df["_cartao"] = df["conta"].map(lambda n: resolver_cartao(n, cartoes))
+    df["_pagamento"] = df["categoria"].map(normalizar).eq("pagamento de fatura")
+    df["_vinculo"] = df["cartao_fatura"].map(lambda n: resolver_cartao(n, cartoes))
+    df["_sinal"] = df["valor"].where(df["tipo"].eq("Receita"), -df["valor"])
+    df["_natureza"] = df.apply(classificar_natureza_fluxo, axis=1) if not df.empty else pd.Series(dtype=str)
+    df["_grupo_conta"] = df.apply(lambda r: r["_cartao"] or nome_agrupado(r["conta"]), axis=1) if not df.empty else pd.Series(dtype=str)
+    return df
+
+
+def itens_faturas(lancamentos, cartoes):
+    df = preparar(lancamentos, cartoes)
+    configs = {r["cartao"]: r for _, r in agrupar_cartoes(cartoes).iterrows()}
+    meses = []
+    for _, r in df.iterrows():
+        if re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", r["mes_fatura"]):
+            meses.append(r["mes_fatura"])
+        elif r["_cartao"] and pd.notna(r["_data"]):
+            c = configs[r["_cartao"]]
+            meses.append(mes_da_compra(r["_data"].date(), c["dia_fechamento"], c["dia_vencimento"]))
+        else:
+            meses.append("")
+    df["_mes_fatura"] = meses
+    return df
+
+
+def resumo_faturas(lancamentos, cartoes, mes, hoje=None):
+    hoje = hoje or hoje_local()
+    df = itens_faturas(lancamentos, cartoes)
+    rows = []
+    for _, c in agrupar_cartoes(cartoes).iterrows():
+        nome = c["cartao"]
+        compras = df[df["_cartao"].eq(nome) & ~df["_pagamento"]]
+        pagamentos = df[df["_pagamento"] & df["_vinculo"].eq(nome) & (df["_data"] <= pd.Timestamp(hoje))]
+        itens = compras[compras["_mes_fatura"].eq(mes)]
+        total = round(-itens["_sinal"].sum(), 2)
+        pago = round(-pagamentos[pagamentos["_mes_fatura"].eq(mes)]["_sinal"].sum(), 2)
+        pendente = max(0., round(total - pago, 2))
+        # Todas as parcelas já lançadas comprometem o limite, inclusive as futuras.
+        usado = max(0., round(-compras["_sinal"].sum() + pagamentos["_sinal"].sum(), 2))
+        inicio, fecha, vence = ciclo_fatura(mes, c["dia_fechamento"], c["dia_vencimento"])
+        if total > 0 and pendente <= 0:
+            status = "Paga"
+        elif hoje > vence and pendente > 0:
+            status = "Vencida"
+        elif hoje == fecha:
+            status = "Fecha hoje"
+        elif hoje > fecha:
+            status = "Fechada"
+        elif hoje <= inicio:
+            status = "Futura"
+        else:
+            status = "Aberta"
+        rows.append(dict(cartao=nome, titular=c["titular"], limite=float(c["limite_total"]),
+                         utilizado=usado, disponivel=float(c["limite_total"]) - usado,
+                         total=total, pago=pago, a_pagar=pendente, fechamento=fecha,
+                         vencimento=vence, status=status))
+    return pd.DataFrame(rows)
+
+
+def dre(lancamentos, cartoes, mes):
+    df = preparar(lancamentos, cartoes)
+    df = df[df["mes_ref"].eq(mes) & ~df["_pagamento"] & df["_natureza"].eq("Operacional")]
+    # Créditos no cartão são estornos: reduzem a despesa da categoria.
+    receita = df[df["tipo"].eq("Receita") & df["_cartao"].eq("")]["valor"].sum()
+    gastos = df[df["tipo"].eq("Despesa") | df["_cartao"].ne("")]
+    detalhe = (-gastos.groupby("categoria")["_sinal"].sum()).rename("Despesa líquida").reset_index()
+    despesa = detalhe["Despesa líquida"].sum()
+    return float(receita), float(despesa), detalhe
+
+
+def fluxo_caixa(lancamentos, cartoes, mes, saldo_inicial=0.):
+    df = preparar(lancamentos, cartoes)
+    # Compra no cartão não movimenta banco; o pagamento da fatura movimenta.
+    banco = df[df["_cartao"].eq("") & df["_data"].notna()].copy()
+    inicio = pd.Timestamp(mes + "-01")
+    fim = inicio + pd.offsets.MonthBegin(1)
+    abertura = float(saldo_inicial + banco.loc[banco["_data"] < inicio, "_sinal"].sum())
+    periodo = banco[(banco["_data"] >= inicio) & (banco["_data"] < fim)].copy()
+    dias = pd.date_range(inicio, fim, inclusive="left", freq="D")
+    diario = periodo.groupby("_data")["_sinal"].sum().reindex(dias, fill_value=0).rename("Movimento").to_frame()
+    diario["Saldo"] = abertura + diario["Movimento"].cumsum()
+    diario.index.name = "Data"
+    return abertura, periodo, diario

@@ -1,0 +1,96 @@
+"""Testes do app completo com Google Sheets simulado, sem conexão externa."""
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+import pandas as pd
+from streamlit.testing.v1 import AppTest
+import google_services as gs
+from test_financeiro import cartoes, lanc
+
+
+class Interface(unittest.TestCase):
+    def abrir(self, tela="inicio", vazio=False, perfil="Administrador"):
+        dados = pd.DataFrame([lanc()]).reindex(columns=gs.ABAS_PADRAO["Lancamentos"], fill_value="").fillna("")
+        if vazio:
+            dados = dados.iloc[:0]
+        pacote = (dados, pd.DataFrame(gs.CATEGORIAS_INICIAIS, columns=gs.ABAS_PADRAO["Categorias"]),
+                  pd.DataFrame(gs.MEMBROS_INICIAIS, columns=gs.ABAS_PADRAO["Membros"]),
+                  pd.DataFrame(columns=gs.ABAS_PADRAO["Regras_De_Para"]),
+                  pd.DataFrame(gs.ORCAMENTO_INICIAL, columns=gs.ABAS_PADRAO["Orcamento"]), cartoes(), "Teste")
+        self.patcher = patch.object(gs, "carregar_dados", return_value=pacote)
+        self.patcher.start()
+        self.addCleanup(self.patcher.stop)
+        app = AppTest.from_file(str(Path(__file__).with_name("app.py")), default_timeout=30)
+        for key, value in dict(autenticado=True, usuario_logado="teste", nome_usuario_logado="Teste",
+                               perfil_usuario_logado=perfil, tela_ativa=tela).items():
+            app.session_state[key] = value
+        app.run()
+        self.assertEqual(len(app.exception), 0, str(app.exception))
+        return app
+
+    def test_inicio_e_navegacao_faturas(self):
+        app = self.abrir()
+        app.button(key="home_faturas").click().run()
+        self.assertEqual(len(app.exception), 0, str(app.exception))
+        self.assertTrue(any(m.label == "Total de faturas a pagar neste mês" for m in app.metric))
+
+    def test_cartoes_operacoes(self):
+        app = self.abrir("cartoes")
+        operacao = next(s for s in app.selectbox if s.label == "Operação")
+        operacao.select("Pagamento de fatura").run()
+        self.assertEqual(len(app.exception), 0, str(app.exception))
+        self.assertTrue(any(s.label == "Conta bancária de saída" for s in app.selectbox))
+        next(s for s in app.selectbox if s.label == "Operação").select("Estorno no cartão").run()
+        self.assertEqual(len(app.exception), 0, str(app.exception))
+
+    def test_dre_e_caixa(self):
+        app = self.abrir("relatorios")
+        app.segmented_control[0].set_value("Fluxo de Caixa").run()
+        self.assertEqual(len(app.exception), 0, str(app.exception))
+        self.assertTrue(any(m.label == "Saldo final" for m in app.metric))
+
+    def test_dados_vazios(self):
+        for tela in ("inicio", "analises", "relatorios", "cartoes"):
+            with self.subTest(tela=tela):
+                self.abrir(tela, vazio=True)
+                self.patcher.stop()
+
+    def test_visualizador_sem_formulario_de_operacao(self):
+        app = self.abrir("cartoes", perfil="Visualizador")
+        self.assertFalse(any(s.label == "Operação" for s in app.selectbox))
+
+    def test_tela_importacao(self):
+        app = self.abrir("lancar")
+        app.segmented_control(key="imp_modo_entrada").set_value("Importar arquivo").run()
+        self.assertEqual(len(app.exception), 0, str(app.exception))
+        origem = next(s for s in app.selectbox if s.label == "Origem dos lançamentos")
+        origem.select("Cartão de crédito").run()
+        self.assertEqual(len(app.exception), 0, str(app.exception))
+        self.assertTrue(any(s.label == "Cartão da importação" for s in app.selectbox))
+
+    def test_compra_parcelada_salva_total_exato(self):
+        app = self.abrir("cartoes")
+        next(n for n in app.number_input if n.label == "Valor total (R$)").set_value(100.)
+        next(n for n in app.number_input if n.label == "Número de parcelas").set_value(3)
+        with patch.object(gs, "salvar_lancamentos") as salvar:
+            next(b for b in app.button if b.label == "Salvar operação").click().run()
+            self.assertEqual(len(app.exception), 0, str(app.exception))
+            registros = salvar.call_args.args[0]
+            self.assertEqual(len(registros), 3)
+            self.assertAlmostEqual(registros["valor"].sum(), 100.)
+
+    def test_pagamento_salva_vinculo_e_conta_bancaria(self):
+        app = self.abrir("cartoes")
+        next(s for s in app.selectbox if s.label == "Operação").select("Pagamento de fatura").run()
+        next(n for n in app.number_input if n.label == "Valor total (R$)").set_value(80.)
+        with patch.object(gs, "salvar_lancamentos") as salvar:
+            next(b for b in app.button if b.label == "Salvar operação").click().run()
+            self.assertEqual(len(app.exception), 0, str(app.exception))
+            registro = salvar.call_args.args[0].iloc[0]
+            self.assertEqual(registro["categoria"], "Pagamento de fatura")
+            self.assertEqual(registro["cartao_fatura"], "Master Itaú")
+            self.assertEqual(registro["conta"], "Conta Itaú")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -26,13 +26,13 @@ MESES_PT = {
 ABAS_PADRAO = {
     "Lancamentos": [
         "id_transacao", "data", "mes_ref", "conta", "titular", "descricao",
-        "valor", "tipo", "categoria", "subcategoria", "arquivo_origem"
+        "valor", "tipo", "categoria", "subcategoria", "arquivo_origem", "cartao_fatura", "mes_fatura"
     ],
     "Categorias": ["categoria", "subcategoria", "tipo"],
     "Membros": ["titular", "perfil"],
     "Regras_De_Para": ["palavra_chave", "categoria", "subcategoria"],
     "Orcamento": ["categoria", "subcategoria", "limite_mensal"],
-    "Cartoes": ["cartao", "instituicao", "titular", "limite_total", "dia_fechamento", "dia_vencimento"],
+    "Cartoes": ["cartao", "instituicao", "titular", "limite_total", "dia_fechamento", "dia_vencimento", "aliases"],
     "Usuarios": ["usuario", "nome_exibicao", "senha_hash", "perfil", "ativo"],
 }
 
@@ -547,6 +547,8 @@ def salvar_lancamentos(novos_df: pd.DataFrame):
             str(r["categoria"]),
             str(r.get("subcategoria", "Geral") or "Geral"),
             str(r["arquivo_origem"]),
+            str(r.get("cartao_fatura", "") or ""),
+            str(r.get("mes_fatura", "") or ""),
         ])
     if rows:
         _executar_com_retry(lambda: ws.append_rows(rows, value_input_option="RAW"))
@@ -571,6 +573,8 @@ def reescrever_lancamentos(df_atualizado: pd.DataFrame):
             str(r["categoria"]),
             str(r.get("subcategoria", "Geral") or "Geral"),
             str(r["arquivo_origem"]),
+            str(r.get("cartao_fatura", "") or ""),
+            str(r.get("mes_fatura", "") or ""),
         ])
     _executar_com_retry(lambda: ws.clear())
     _executar_com_retry(lambda: ws.update(values=linhas, range_name="A1", value_input_option="RAW"))
@@ -660,7 +664,9 @@ def salvar_cartoes_tabela(df_cartoes_novo: pd.DataFrame):
         lim = round(float(r["limite_total"] or 0.0), 2)
         fech = int(min(max(int(r.get("dia_fechamento", 4) or 4), 1), 31))
         venc = int(min(max(int(r.get("dia_vencimento", 11) or 11), 1), 31))
-        linhas.append([nome_c, inst, tit, lim, fech, venc])
+        aliases = r.get("aliases", "")
+        aliases = "" if pd.isna(aliases) else str(aliases).strip()
+        linhas.append([nome_c, inst, tit, lim, fech, venc, aliases])
     _executar_com_retry(lambda: ws.clear())
     _executar_com_retry(lambda: ws.update(values=linhas, range_name="A1", value_input_option="RAW"))
     st.cache_data.clear()
@@ -684,4 +690,4 @@ def salvar_categorias_tabela(df_cat_novo: pd.DataFrame):
         linhas.append([r["categoria"], r["subcategoria"], r["tipo"]])
     _executar_com_retry(lambda: ws.clear())
     _executar_com_retry(lambda: ws.update("A1", linhas, value_input_option="RAW"))
-    carregar_dados.clear()
+    st.cache_data.clear()
