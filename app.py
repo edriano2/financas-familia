@@ -4,6 +4,7 @@ from pathlib import Path
 from datetime import date, datetime, timedelta
 import html
 import textwrap
+import re
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -217,6 +218,11 @@ def seletor_pilulas(rotulo: str, opcoes: list[str], default: str, key: str) -> s
 ASSETS_DIR = Path(__file__).parent / "assets"
 
 TOKENS_CLARO = """
+    color-scheme: light;
+    --mobills-action: #820AD1;
+    --mobills-green: #087A4B;
+    --mobills-red: #BC2935;
+    --mobills-amber: #925500;
     --mobills-bg: #F5F5F7;
     --mobills-card: #FFFFFF;
     --mobills-card-alt: #F2F2F5;
@@ -236,6 +242,11 @@ TOKENS_CLARO = """
 """
 
 TOKENS_ESCURO = """
+    color-scheme: dark;
+    --mobills-action: #D8A8F7;
+    --mobills-green: #58D99E;
+    --mobills-red: #FF929A;
+    --mobills-amber: #FFD080;
     --mobills-bg: #0E0A14;
     --mobills-card: #181223;
     --mobills-card-alt: #221A30;
@@ -248,14 +259,13 @@ TOKENS_ESCURO = """
     --mobills-pill-soft-txt: #D8A8F7;
     --mobills-user-soft: #261E36;
     --mobills-user-txt: #CFC6DE;
-    --mobills-purple: #9B30E8;
+    --mobills-purple: #820AD1;
     --mobills-purple-dark: #5A0691;
     --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.35);
     --shadow-hero: 0 12px 28px rgba(60, 0, 100, 0.55);
 """
 
 
-@st.cache_data(show_spinner=False)
 def _ler_css(nome_arquivo: str) -> str:
     # Compatibilidade com as duas estruturas de publicação no GitHub:
     # CSS dentro de /assets ou ao lado do app.py na raiz do repositório.
@@ -284,7 +294,6 @@ def injetar_estilo_mobills(
     css = (
         ":root {"
         f"{tokens}"
-        "--mobills-green: #12A66A; --mobills-red: #E5484D; --mobills-amber: #F59E0B;"
         f"--content-max: {largura};"
         "}\n"
         + _ler_css("style.css")
@@ -1572,8 +1581,15 @@ def renderizar_hub_mais(eh_admin: bool):
 # ==============================================================================
 # INICIALIZAÇÃO DO APLICATIVO
 # ==============================================================================
+def dispositivo_celular(headers) -> bool:
+    """Define apenas o padrão inicial; a escolha manual persiste nos reruns."""
+    agente = headers.get("User-Agent", "")
+    return bool(re.search(r"Android|iPhone|iPod|Mobile", agente, re.IGNORECASE))
+
+
+_celular_inicial = dispositivo_celular(st.context.headers)
 for _chave, _padrao in (
-    ("modo_escuro_mobills", False),
+    ("modo_escuro_mobills", _celular_inicial),
     ("ocultar_valores", False),
     ("layout_celular", True),
     ("tela_ativa", "inicio"),

@@ -2,6 +2,14 @@
 
 Aplicativo Streamlit com Google Sheets e Drive. Esta atualização foi validada com os padrões fornecidos: CSV Multibanco, OFX Itaú de conta corrente e PDF de fatura Itaú em duas colunas. Os arquivos particulares não acompanham o ZIP.
 
+## Temas claro e escuro
+
+O tema inicial é escuro em celulares (identificados pelo navegador) e claro no desktop. Em **Mais → Modo escuro**, é possível mudar a escolha; ela é mantida ao navegar e atualizar os componentes durante a sessão. Uma nova sessão usa novamente o padrão do dispositivo.
+
+Textos e ícones acompanham a cor dos botões. Campos, listas de seleção, filtros, janelas de edição e estados de foco/desabilitado receberam ajustes de contraste. As cópias de CSS na raiz e em `assets` são equivalentes para as duas estruturas de publicação. Atualize `app.py`, ambos os arquivos CSS nos dois locais e `.streamlit/config.toml` juntos.
+
+Validação desta revisão: 31 testes de inicialização/interface/cartões e navegador com desktop e celular emulados, nos dois temas. Os botões de menu, botões de salvar, seletores de modo e opções de seleção conferidos atingiram contraste mínimo de 4,5:1. Os testes usaram dados simulados, sem acesso à planilha real.
+
 ## Atualização de 25/11/2026: conciliação e acompanhamento do cartão
 
 - As correspondências são exclusivas: um lançamento do histórico já associado deixa de aparecer nas outras escolhas. As decisões são preservadas ao atualizar a tela; itens resolvidos recebem ✓. O botão de confirmação depende também da conferência do total da fatura, com eventual diferença informada na tela.
