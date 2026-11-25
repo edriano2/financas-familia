@@ -1,0 +1,11 @@
+/* Ajustes do modo escuro (os tokens de cor vêm de :root, definidos em app.py) */
+label, .stRadio label, .stCheckbox label, .stToggle label, p, span, li { color: var(--mobills-text); }
+div[data-testid="stExpander"] summary, div[data-testid="stExpander"] summary p { color: var(--mobills-text) !important; }
+input, textarea, [data-testid="stSelectbox"] > div, [data-testid="stSelectbox"] div[role="combobox"] {
+    background-color: var(--mobills-card-alt) !important;
+    color: var(--mobills-text) !important;
+}
+ul[role="listbox"], li[role="option"] { background-color: var(--mobills-card-alt) !important; color: var(--mobills-text) !important; }
+.hero, .hero *, .st-key-topbar .topbar-hello, .st-key-topbar .topbar-sub { color: #FFFFFF !important; }
+.topbar-avatar { color: var(--mobills-purple) !important; }
+.mb-rank-circle, .mb-sum-dot { color: #FFFFFF !important; }
