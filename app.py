@@ -223,21 +223,7 @@ TOKENS_ESCURO = """
 
 @st.cache_data(show_spinner=False)
 def _ler_css(nome_arquivo: str) -> str:
-    """Carrega CSS de assets/ ou da raiz (compatibilidade com deploys antigos)."""
-    raiz_projeto = Path(__file__).resolve().parent
-    candidatos = (ASSETS_DIR / nome_arquivo, raiz_projeto / nome_arquivo)
-    caminho_css = next((caminho for caminho in candidatos if caminho.is_file()), None)
-
-    if caminho_css is None:
-        caminhos_verificados = ", ".join(str(caminho) for caminho in candidatos)
-        raise FileNotFoundError(
-            f"Arquivo CSS '{nome_arquivo}' não encontrado. "
-            f"Caminhos verificados: {caminhos_verificados}. "
-            "Verifique se os arquivos style.css e style_dark.css foram enviados "
-            "ao repositório junto com app.py."
-        )
-
-    texto = caminho_css.read_text(encoding="utf-8")
+    texto = (ASSETS_DIR / nome_arquivo).read_text(encoding="utf-8")
     return (
         texto.replace("@HBLOCK@", ':is([data-testid="stHorizontalBlock"], .stHorizontalBlock)')
         .replace("@COL@", ':is([data-testid="stColumn"], .stColumn)')
@@ -569,43 +555,31 @@ def renderizar_topbar(nome_usr: str, titulo_tela: str):
 
 
 def renderizar_navegacao(perfil_usr: str) -> str:
-    """Menu em carrossel horizontal; no celular, deslize os ícones para os lados."""
     pode_lancar = _perfil_pode_editar(perfil_usr)
-    abas = [
-        ("inicio", "Início", "home"),
-        ("extrato", "Extrato", "receipt_long"),
-    ]
+
+    abas = [("inicio", "Início", "home"), ("extrato", "Extrato", "receipt_long")]
     if pode_lancar:
         abas.append(("lancar", "Lançar", "add_circle"))
-    abas.extend([
-        ("analises", "Análises", "analytics"),
-        ("cartoes", "Cartões", "credit_card"),
-        ("metas", "Metas", "savings"),
-        ("categorias", "Categorias", "category"),
-        ("depara", "Regras", "rule"),
-        ("membros", "Família", "groups"),
-        ("conta", "Conta", "manage_accounts"),
-        ("mais", "Mais", "apps"),
-    ])
+    abas.extend([("analises", "Análises", "donut_small"), ("mais", "Mais", "menu")])
 
     ativo = st.session_state.get("tela_ativa", "inicio")
     if ativo not in TELAS_VALIDAS or (ativo == "lancar" and not pode_lancar):
         ativo = "inicio"
         st.session_state["tela_ativa"] = ativo
+    aba_destacada = "mais" if ativo in TELAS_DO_MENU_MAIS else ativo
 
     with st.container(key="bottomnav"):
-        cols = st.columns(len(abas), gap="small")
+        cols = st.columns(len(abas))
         for col, (chave, rotulo, icone) in zip(cols, abas):
             with col:
                 st.button(
                     rotulo,
                     icon=f":material/{icone}:",
                     key=f"nav_{chave}",
-                    type="primary" if ativo == chave else "secondary",
+                    type="primary" if aba_destacada == chave else "secondary",
                     use_container_width=True,
                     on_click=_definir_tela,
                     args=(chave,),
-                    help=f"Abrir módulo: {rotulo}",
                 )
     return ativo
 
@@ -1832,7 +1806,7 @@ def renderizar_hub_mais(eh_admin: bool):
     with cartao():
         st.toggle(
             "Modo escuro",
-            value=st.session_state.get("modo_escuro_mobills", True),
+            value=st.session_state.get("modo_escuro_mobills", False),
             key="w_modo_escuro",
             on_change=_definir_flag,
             args=("modo_escuro_mobills", "w_modo_escuro"),
@@ -1855,7 +1829,7 @@ def renderizar_hub_mais(eh_admin: bool):
 # INICIALIZAÇÃO DO APLICATIVO
 # ==============================================================================
 for _chave, _padrao in (
-    ("modo_escuro_mobills", True),
+    ("modo_escuro_mobills", False),
     ("ocultar_valores", False),
     ("layout_celular", True),
     ("tela_ativa", "inicio"),
@@ -1914,9 +1888,10 @@ lista_titulares = sorted(
     )
 )
 
-# Barra superior + menu inferior (5 abas). O menu devolve a tela ativa.
-menu_ativo = renderizar_navegacao(perfil_usuario_logado)
+# Cabeçalho e navegação superior. O menu devolve a tela ativa.
+menu_ativo = st.session_state.get("tela_ativa", "inicio")
 renderizar_topbar(nome_usuario_logado, TITULOS_TELA.get(menu_ativo, ""))
+menu_ativo = renderizar_navegacao(perfil_usuario_logado)
 if menu_ativo in TELAS_DO_MENU_MAIS:
     renderizar_botao_voltar_mais()
 
@@ -2194,95 +2169,41 @@ elif menu_ativo == "lancar":
             with col_i3:
                 ano_fatura = st.number_input("Ano (PDF)", min_value=2020, max_value=2035, value=datetime.now().year, key="imp_ano_fatura")
 
-            arquivo = st.file_uploader(
-                "Selecione o arquivo OFX, PDF ou CSV",
-                type=["ofx", "pdf", "csv"],
-                key="imp_file_uploader",
-                help="OFX e CSV são processados rapidamente. PDFs grandes podem levar mais tempo.",
-            )
-            salvar_copia_drive = st.toggle(
-                "Enviar uma cópia do arquivo ao Google Drive",
-                value=False,
-                key="imp_backup_drive",
-                help="Opcional. Desativado por padrão para não deixar a importação esperando o Drive.",
-            )
+            arquivo = st.file_uploader("Selecione o arquivo OFX, PDF ou CSV", type=["ofx", "pdf", "csv"], key="imp_file_uploader")
 
             if arquivo and nome_conta.strip():
-                if st.button("Processar arquivo", type="primary", use_container_width=True, key="imp_processar_btn"):
-                    with st.status("Processando seu arquivo…", expanded=True) as status:
-                        try:
-                            file_bytes = arquivo.getvalue()
-                            if len(file_bytes) > 20 * 1024 * 1024:
-                                raise ValueError("O arquivo ultrapassa 20 MB. Divida o extrato em arquivos menores e tente novamente.")
-                            ext = arquivo.name.rsplit(".", 1)[-1].lower()
-                            if ext not in ("ofx", "csv", "pdf"):
-                                raise ValueError("Formato não suportado. Envie OFX, CSV ou PDF.")
-                            st.write("Lendo e interpretando os lançamentos…")
+                if st.button("Processar Arquivo", type="primary", use_container_width=True, key="imp_processar_btn"):
+                    file_bytes = arquivo.getvalue()
+                    ext = arquivo.name.split(".")[-1].lower()
 
-                            if ext == "ofx":
-                                df_lido = parse_ofx(file_bytes, nome_conta.strip(), arquivo.name, titular_arquivo)
-                                mime = "application/x-ofx"
-                            elif ext == "csv":
-                                df_lido = parse_csv_extrato(
-                                    file_bytes, nome_conta.strip(), arquivo.name, int(ano_fatura), titular_arquivo
-                                )
-                                mime = "text/csv"
-                            else:
-                                df_lido = parse_pdf_fatura(
-                                    file_bytes, nome_conta.strip(), arquivo.name, int(ano_fatura), titular_arquivo
-                                )
-                                mime = "application/pdf"
+                    if ext == "ofx":
+                        df_lido = parse_ofx(file_bytes, nome_conta.strip(), arquivo.name, titular_arquivo)
+                        mime = "application/x-ofx"
+                    elif ext == "csv":
+                        df_lido = parse_csv_extrato(
+                            file_bytes, nome_conta.strip(), arquivo.name, int(ano_fatura), titular_arquivo
+                        )
+                        mime = "text/csv"
+                    else:
+                        df_lido = parse_pdf_fatura(
+                            file_bytes, nome_conta.strip(), arquivo.name, int(ano_fatura), titular_arquivo
+                        )
+                        mime = "application/pdf"
 
-                            if df_lido.empty:
-                                st.session_state.pop("df_pendente", None)
-                                status.update(label="Não encontrei lançamentos neste arquivo", state="error")
-                                st.warning("Não foi possível identificar lançamentos. Confira o formato e tente novamente.")
-                            else:
-                                # Resumo explícito do arquivo consolidado: a instituição de cada
-                                # lançamento vem da própria coluna do CSV, não da conta padrão.
-                                instituicoes_detectadas = (
-                                    df_lido["conta"].astype(str).str.split(" - ").str[0]
-                                    .value_counts().to_dict()
-                                )
-                                resumo_bancos = " • ".join(
-                                    f"{banco}: {qtd}" for banco, qtd in instituicoes_detectadas.items()
-                                )
-                                st.success(
-                                    f"Leitura concluída: {len(df_lido)} lançamentos identificados. "
-                                    f"Instituições: {resumo_bancos}."
-                                )
+                    if df_lido.empty:
+                        st.warning("Não foi possível identificar lançamentos neste arquivo. Verifique o formato do OFX, PDF ou CSV.")
+                    else:
+                        mes_principal = df_lido["mes_ref"].mode()[0]
+                        link_drive, aviso_drive = upload_arquivo_drive(file_bytes, arquivo.name, mime, mes_principal)
 
-                                ids_existentes = set(df_lanc["id_transacao"].astype(str).tolist())
-                                df_novos = df_lido[~df_lido["id_transacao"].astype(str).isin(ids_existentes)].copy()
-                                df_novos = aplicar_regras_classificacao(df_novos, df_regras)
+                        ids_existentes = set(df_lanc["id_transacao"].astype(str).tolist())
+                        df_novos = df_lido[~df_lido["id_transacao"].isin(ids_existentes)].copy()
+                        df_novos = aplicar_regras_classificacao(df_novos, df_regras)
 
-                                # Persistir a prévia na sessão ANTES de qualquer chamada externa.
-                                st.session_state["df_pendente"] = df_novos
-                                st.session_state["nome_arquivo_pendente"] = arquivo.name
-                                st.session_state["mime_arquivo_pendente"] = mime
-                                st.session_state["link_drive"] = ""
-                                st.session_state["aviso_drive"] = ""
-                                st.session_state["qtd_duplicados"] = len(df_lido) - len(df_novos)
-
-                                if salvar_copia_drive:
-                                    st.write("Enviando cópia ao Google Drive…")
-                                    try:
-                                        mes_principal = str(df_lido["mes_ref"].mode().iloc[0])
-                                        link_drive, aviso_drive = upload_arquivo_drive(
-                                            file_bytes, arquivo.name, mime, mes_principal
-                                        )
-                                        st.session_state["link_drive"] = link_drive
-                                        st.session_state["aviso_drive"] = aviso_drive
-                                    except Exception as drive_exc:
-                                        st.session_state["aviso_drive"] = (
-                                            "A importação foi processada, mas não foi possível enviar a cópia ao Drive: "
-                                            f"{drive_exc}"
-                                        )
-
-                                status.update(label="Arquivo processado. Confira os lançamentos abaixo.", state="complete")
-                        except Exception as exc:
-                            status.update(label="Falha ao processar o arquivo", state="error")
-                            st.error(f"Não foi possível processar este arquivo: {exc}")
+                        st.session_state["df_pendente"] = df_novos
+                        st.session_state["link_drive"] = link_drive
+                        st.session_state["aviso_drive"] = aviso_drive
+                        st.session_state["qtd_duplicados"] = len(df_lido) - len(df_novos)
 
         if "df_pendente" in st.session_state:
             df_pend = st.session_state["df_pendente"]
@@ -2292,106 +2213,80 @@ elif menu_ativo == "lancar":
                 st.warning(st.session_state["aviso_drive"])
 
             if st.session_state.get("qtd_duplicados", 0) > 0:
-                st.info(f"{st.session_state['qtd_duplicados']} lançamento(s) já existiam e foram ignorados.")
+                st.info(f"{st.session_state['qtd_duplicados']} lançamento(s) já existiam na planilha e foram ignorados.")
 
             if df_pend.empty:
                 st.warning("Nenhum lançamento inédito para gravar.")
             else:
-                qtd_preview = min(50, len(df_pend))
-                st.markdown(f"**Prévia da importação — {len(df_pend):,} lançamentos prontos**")
+                st.markdown(f"**Conferir e Classificar ({len(df_pend)} novos lançamentos)**")
 
-                resumo_contas = (
-                    df_pend.assign(instituicao=df_pend["conta"].astype(str).str.split(" - ").str[0])
-                    .groupby("instituicao", dropna=False)
-                    .agg(lancamentos=("id_transacao", "count"), total=("valor", "sum"))
-                    .reset_index()
-                    .sort_values("lancamentos", ascending=False)
-                )
-                cols_resumo = st.columns(min(3, max(1, len(resumo_contas))))
-                for idx, (_, banco) in enumerate(resumo_contas.iterrows()):
-                    with cols_resumo[idx % len(cols_resumo)]:
-                        st.metric(
-                            str(banco["instituicao"]),
-                            f"{int(banco['lancamentos']):,} lançamentos",
-                            formatar_brl(float(banco["total"])),
-                        )
+                tits_escolhidos = []
+                cats_escolhidas = []
+                subs_escolhidas = []
+                novas_regras = []
 
-                qtd_receitas = int((df_pend["tipo"] == "Receita").sum())
-                qtd_despesas = int((df_pend["tipo"] == "Despesa").sum())
-                st.caption(
-                    f"{qtd_receitas:,} receitas • {qtd_despesas:,} despesas • "
-                    f"{df_pend['categoria'].nunique()} categorias • "
-                    f"Prévia abaixo mostra {qtd_preview} registros; a gravação inclui todos."
-                )
-                colunas_preview = [
-                    c for c in ["data", "conta", "descricao", "valor", "tipo", "categoria", "subcategoria"]
-                    if c in df_pend.columns
-                ]
-                st.dataframe(
-                    df_pend[colunas_preview].head(qtd_preview),
-                    use_container_width=True,
-                    hide_index=True,
-                    height=420,
-                    column_config={
-                        "data": st.column_config.TextColumn("Data"),
-                        "conta": st.column_config.TextColumn("Banco / Conta"),
-                        "descricao": st.column_config.TextColumn("Descrição"),
-                        "valor": st.column_config.NumberColumn("Valor (R$)", format="R$ %.2f"),
-                        "tipo": st.column_config.TextColumn("Natureza"),
-                        "categoria": st.column_config.TextColumn("Categoria"),
-                        "subcategoria": st.column_config.TextColumn("Subcategoria"),
-                    },
-                )
-                st.info(
-                    "A importação preserva as categorias e subcategorias do CSV. "
-                    "Depois de gravar, você poderá revisar lançamentos individuais no Extrato."
-                )
-                col_gravar, col_cancelar = st.columns([3, 1])
-                with col_gravar:
-                    confirmar_gravacao = st.button(
-                        f"Gravar todos os {len(df_pend):,} lançamentos",
-                        type="primary",
-                        use_container_width=True,
-                        key="imp_gravar_sheets_btn",
-                    )
-                with col_cancelar:
-                    cancelar_importacao = st.button(
-                        "Cancelar",
-                        use_container_width=True,
-                        key="imp_cancelar_btn",
-                    )
+                for seq_idx, (_, row) in enumerate(df_pend.iterrows()):
+                    uid = f"{seq_idx}_{row['id_transacao']}"
+                    with cartao():
+                        c_desc, c_val = st.columns([3, 1])
+                        cor_tipo = "🟢" if row["tipo"] == "Receita" else "🔴"
+                        c_desc.markdown(f"**{row['descricao']}**\n\n`{row['data']}` • {cor_tipo} {row['tipo']}")
+                        c_val.markdown(f"**{formatar_brl(row['valor'])}**")
 
-                if cancelar_importacao:
-                    for chave_temp in (
-                        "df_pendente", "nome_arquivo_pendente", "mime_arquivo_pendente",
-                        "link_drive", "aviso_drive", "qtd_duplicados",
-                    ):
-                        st.session_state.pop(chave_temp, None)
+                        col_tit, col_cat, col_sub = st.columns([1.1, 1.2, 1.2])
+                        tit_atual = row.get("titular", "Família / Casa")
+                        if tit_atual not in lista_titulares:
+                            tit_atual = lista_titulares[0]
+                        with col_tit:
+                            tit_esc = st.selectbox(
+                                "Titular",
+                                lista_titulares,
+                                index=lista_titulares.index(tit_atual),
+                                key=f"tit_{uid}",
+                            )
+
+                        cat_atual = row["categoria"] if row["categoria"] in lista_categorias else "A Classificar"
+                        with col_cat:
+                            cat_esc = st.selectbox(
+                                "Categoria",
+                                lista_categorias,
+                                index=lista_categorias.index(cat_atual),
+                                key=f"cat_{uid}",
+                            )
+                        subs_disponiveis = mapa_cats.get(cat_esc, ["Geral"])
+                        sub_atual = row["subcategoria"] if row["subcategoria"] in subs_disponiveis else subs_disponiveis[0]
+                        with col_sub:
+                            sub_esc = st.selectbox(
+                                "Subcategoria",
+                                subs_disponiveis,
+                                index=subs_disponiveis.index(sub_atual),
+                                key=f"sub_{uid}",
+                            )
+
+                        tits_escolhidos.append(tit_esc)
+                        cats_escolhidas.append(cat_esc)
+                        subs_escolhidas.append(sub_esc)
+
+                        if row["categoria"] == "A Classificar" and cat_esc != "A Classificar":
+                            if st.checkbox(
+                                "Salvar regra automática para este estabelecimento",
+                                key=f"reg_{uid}",
+                            ):
+                                palavra = " ".join(row["descricao"].split()[:2])
+                                novas_regras.append((palavra, cat_esc, sub_esc))
+
+                if st.button("Gravar no Google Sheets", type="primary", use_container_width=True, key="imp_gravar_sheets_btn"):
+                    df_pend["titular"] = tits_escolhidos
+                    df_pend["categoria"] = cats_escolhidas
+                    df_pend["subcategoria"] = subs_escolhidas
+                    salvar_lancamentos(df_pend)
+                    salvar_novas_regras(novas_regras)
+                    mes_imp = df_pend["mes_ref"].mode()[0]
+                    st.session_state["ultimo_mes_importado"] = mes_imp
+                    st.session_state["mes_sel_painel"] = mes_imp
+                    del st.session_state["df_pendente"]
+                    st.session_state["feedback_operacao"] = f"{len(df_pend)} lançamentos gravados!"
                     st.rerun()
-
-                if confirmar_gravacao:
-                    try:
-                        with st.spinner("Gravando os lançamentos em lotes seguros…"):
-                            qtd_gravados = salvar_lancamentos(df_pend)
-                        mes_imp = str(df_pend["mes_ref"].mode().iloc[0])
-                        st.session_state["ultimo_mes_importado"] = mes_imp
-                        st.session_state["mes_sel_painel"] = mes_imp
-                        st.session_state.pop("df_pendente", None)
-                        for chave_temp in (
-                            "nome_arquivo_pendente", "mime_arquivo_pendente", "qtd_duplicados",
-                        ):
-                            st.session_state.pop(chave_temp, None)
-                        st.session_state["feedback_operacao"] = (
-                            f"{qtd_gravados:,} lançamentos gravados com sucesso!"
-                            if qtd_gravados else "Os lançamentos já estavam gravados; nenhum registro duplicado foi inserido."
-                        )
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"Não foi possível concluir a gravação: {exc}")
-                        st.info(
-                            "A prévia foi preservada. Você pode tentar novamente: o sistema consulta os IDs "
-                            "já gravados antes de inserir, para evitar duplicidades após falhas parciais."
-                        )
 
 # ==============================================================================
 # TELA 3: EXTRATO (TIMELINE + LOGOTIPO DA INSTITUIÇÃO + EXCLUSÃO/EDIÇÃO)

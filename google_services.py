@@ -530,27 +530,13 @@ def carregar_dados() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataF
 
 
 def salvar_lancamentos(novos_df: pd.DataFrame):
-    """Grava lançamentos em lotes e evita duplicidade inclusive após falha parcial."""
-    if novos_df is None or novos_df.empty:
-        return
-
     sheet = _abrir_planilha()
     ws = _executar_com_retry(lambda: sheet.worksheet("Lancamentos"))
 
-    # Reconsulta os IDs diretamente na planilha. Se um lote anterior foi gravado,
-    # mas a conexão caiu antes da confirmação, a próxima tentativa pula esses IDs.
-    ids_planilha = _executar_com_retry(lambda: ws.col_values(1))
-    ids_existentes = {str(v).strip() for v in ids_planilha[1:] if str(v).strip()}
-
     rows = []
-    ids_lote = set()
     for _, r in novos_df.iterrows():
-        id_tx = str(r["id_transacao"]).strip()
-        if not id_tx or id_tx in ids_existentes or id_tx in ids_lote:
-            continue
-        ids_lote.add(id_tx)
         rows.append([
-            id_tx,
+            str(r["id_transacao"]),
             str(r["data"])[:10],
             str(r["mes_ref"])[:7],
             str(r["conta"]),
@@ -562,17 +548,9 @@ def salvar_lancamentos(novos_df: pd.DataFrame):
             str(r.get("subcategoria", "Geral") or "Geral"),
             str(r["arquivo_origem"]),
         ])
-
-    # Lotes menores reduzem o risco de payload excessivo e facilitam retomada segura.
-    for inicio in range(0, len(rows), 200):
-        lote = rows[inicio:inicio + 200]
-        # Sem retry cego no append: em timeout ambíguo, a próxima tentativa relê os IDs
-        # gravados e continua do ponto pendente, evitando inserir o mesmo lote duas vezes.
-        ws.append_rows(lote, value_input_option="RAW")
-
     if rows:
+        _executar_com_retry(lambda: ws.append_rows(rows, value_input_option="RAW"))
         st.cache_data.clear()
-    return len(rows)
 
 
 def reescrever_lancamentos(df_atualizado: pd.DataFrame):
