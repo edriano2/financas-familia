@@ -695,7 +695,7 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             margin: 0 !important;
             box-shadow: 0 -6px 22px rgba(15, 23, 42, 0.10) !important;
         }}
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) > div > div[data-testid="stVerticalBlock"] > div[data-testid="stHorizontalBlock"] {{
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) div[data-testid="stHorizontalBlock"] {{
             display: flex !important;
             flex-direction: row !important;
             flex-wrap: nowrap !important;
@@ -707,16 +707,21 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             scroll-behavior: smooth !important;
             -webkit-overflow-scrolling: touch !important;
             scrollbar-width: none !important;
+            width: 100% !important;
             max-width: 100% !important;
             padding: 2px 2px !important;
         }}
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) > div > div[data-testid="stVerticalBlock"] > div[data-testid="stHorizontalBlock"]::-webkit-scrollbar {{
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) div[data-testid="stHorizontalBlock"]::-webkit-scrollbar {{
             display: none !important;
         }}
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {{
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] > div,
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] > div > div,
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] div.stButton {{
             flex: 0 0 auto !important;
             width: auto !important;
-            min-width: 98px !important;
+            min-width: 102px !important;
+            max-width: none !important;
         }}
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) div.stButton > button {{
             background: var(--mobills-card) !important;
@@ -1105,12 +1110,12 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
                 min-height: 32px !important;
                 font-size: 0.74rem !important;
             }}
-            div[data-testid="stHorizontalBlock"]:not(:has(.mb-inline-row)):not(:has(.mb-month-nav)):not(:has(.itau-shortcut-row-anchor)) {{
+            div[data-testid="stHorizontalBlock"]:not(:has(.mb-inline-row)):not(:has(.mb-month-nav)):not(:has(.itau-bottom-nav-anchor)) {{
                 flex-direction: column !important;
                 flex-wrap: wrap !important;
                 gap: 8px !important;
             }}
-            div[data-testid="stHorizontalBlock"]:not(:has(.mb-inline-row)):not(:has(.mb-month-nav)):not(:has(.itau-shortcut-row-anchor)) > div[data-testid="stColumn"] {{
+            div[data-testid="stHorizontalBlock"]:not(:has(.mb-inline-row)):not(:has(.mb-month-nav)):not(:has(.itau-bottom-nav-anchor)) > div[data-testid="stColumn"] {{
                 width: 100% !important;
                 flex: 1 1 100% !important;
                 min-width: 100% !important;
