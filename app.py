@@ -607,33 +607,7 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             font-variant-numeric: tabular-nums;
         }}
 
-        /* FILEIRA DE ÍCONES DE ATALHO ESTILO ITAÚ ABAIXO DO OLÁ USUÁRIO */
-        div[data-testid="stHorizontalBlock"]:has(.itau-shortcut-row-anchor) {{
-            display: flex !important;
-            flex-direction: row !important;
-            flex-wrap: nowrap !important;
-            gap: 8px !important;
-            margin-bottom: 12px !important;
-        }}
-        div[data-testid="stHorizontalBlock"]:has(.itau-shortcut-row-anchor) > div[data-testid="stColumn"] {{
-            flex: 1 1 0 !important;
-            width: 25% !important;
-            min-width: 0 !important;
-        }}
-        div[data-testid="stHorizontalBlock"]:has(.itau-shortcut-row-anchor) div.stButton > button {{
-            background: var(--mobills-card) !important;
-            color: var(--mobills-text) !important;
-            border: 1px solid var(--mobills-border) !important;
-            border-radius: 16px !important;
-            min-height: 64px !important;
-            height: 64px !important;
-            padding: 6px 4px !important;
-            font-size: 0.74rem !important;
-            font-weight: 700 !important;
-            line-height: 1.25 !important;
-            white-space: pre-line !important;
-            box-shadow: var(--shadow-card) !important;
-        }}
+
 
         .mb-health-banner {{
             border-radius: 16px;
@@ -704,7 +678,7 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
         }}
 
         /* =====================================================================
-           BARRA DE NAVEGAÇÃO INFERIOR FIXA ESTILO ITAÚ (INÍCIO, EXTRATO, LANÇAR, GRÁFICOS, MAIS)
+           CARROSSEL FIXO NO RODAPÉ (ROLAGEM ESQUERDA / DIREITA, ESTILO CARDS)
            ===================================================================== */
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) {{
             position: fixed !important;
@@ -713,70 +687,84 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             right: 0 !important;
             width: 100% !important;
             z-index: 99990 !important;
-            background: var(--mobills-card) !important;
+            background: var(--mobills-bg) !important;
             border: none !important;
             border-top: 1px solid var(--mobills-border) !important;
             border-radius: 0 !important;
-            padding: 6px 8px calc(6px + env(safe-area-inset-bottom)) 8px !important;
+            padding: 8px 10px calc(8px + env(safe-area-inset-bottom)) 10px !important;
             margin: 0 !important;
-            box-shadow: 0 -6px 22px rgba(15, 23, 42, 0.09) !important;
+            box-shadow: 0 -6px 22px rgba(15, 23, 42, 0.10) !important;
         }}
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) div[data-testid="stHorizontalBlock"] {{
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) > div > div[data-testid="stVerticalBlock"] > div[data-testid="stHorizontalBlock"] {{
             display: flex !important;
             flex-direction: row !important;
             flex-wrap: nowrap !important;
             align-items: center !important;
-            gap: 4px !important;
-            max-width: 820px;
-            margin: 0 auto !important;
+            justify-content: flex-start !important;
+            gap: 8px !important;
+            overflow-x: auto !important;
+            overflow-y: hidden !important;
+            scroll-behavior: smooth !important;
+            -webkit-overflow-scrolling: touch !important;
+            scrollbar-width: none !important;
+            max-width: 100% !important;
+            padding: 2px 2px !important;
+        }}
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) > div > div[data-testid="stVerticalBlock"] > div[data-testid="stHorizontalBlock"]::-webkit-scrollbar {{
+            display: none !important;
         }}
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {{
-            flex: 1 1 0 !important;
-            width: 20% !important;
-            min-width: 0 !important;
+            flex: 0 0 auto !important;
+            width: auto !important;
+            min-width: 98px !important;
         }}
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) div.stButton > button {{
-            background: transparent !important;
-            color: var(--mobills-text-sec) !important;
-            border: none !important;
-            border-radius: 13px !important;
-            min-height: 48px !important;
-            height: 48px !important;
-            padding: 3px 2px !important;
-            font-size: 0.72rem !important;
+            background: var(--mobills-card) !important;
+            color: var(--mobills-text) !important;
+            border: 1px solid var(--mobills-border) !important;
+            border-radius: 16px !important;
+            min-height: 46px !important;
+            height: 46px !important;
+            padding: 0 15px !important;
+            font-size: 0.81rem !important;
             font-weight: 700 !important;
-            line-height: 1.22 !important;
-            white-space: pre-line !important;
-            box-shadow: none !important;
+            white-space: nowrap !important;
+            box-shadow: var(--shadow-card) !important;
         }}
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.itau-bottom-nav-anchor) div.stButton > button[kind="primary"] {{
             background: #6D28D9 !important;
             color: #FFFFFF !important;
-            box-shadow: 0 4px 12px rgba(109, 40, 217, 0.32) !important;
+            border-color: #6D28D9 !important;
+            box-shadow: 0 4px 12px rgba(109, 40, 217, 0.30) !important;
         }}
 
-        /* PÍLULAS DE FILTRO FÁCIL */
+        /* BOTÕES ROXOS ARREDONDADOS (ACESSO / CADASTRAR / PÍLULAS) */
         div[data-testid="stSegmentedControl"] {{
             width: 100% !important;
         }}
         div[data-testid="stSegmentedControl"] > div {{
             display: flex !important;
             flex-wrap: wrap !important;
-            gap: 6px !important;
+            gap: 8px !important;
             background: transparent !important;
             border: none !important;
         }}
         div[data-testid="stSegmentedControl"] button {{
-            background-color: var(--mobills-pill-idle-bg) !important;
-            color: var(--mobills-pill-idle-txt) !important;
-            border: 1px solid var(--mobills-border) !important;
+            background-color: #EDE9FE !important;
+            color: #4C1D95 !important;
+            border: 1.5px solid #C4B5FD !important;
             border-radius: 999px !important;
-            font-weight: 700 !important;
-            font-size: 0.79rem !important;
-            padding: 6px 13px !important;
-            min-height: 34px !important;
+            font-weight: 800 !important;
+            font-size: 0.8rem !important;
+            padding: 7px 14px !important;
+            min-height: 36px !important;
             white-space: nowrap !important;
-            flex: 0 0 auto !important;
+            flex: 1 1 auto !important;
+            box-shadow: 0 2px 8px rgba(109, 40, 217, 0.12) !important;
+        }}
+        div[data-testid="stSegmentedControl"] button p {{
+            color: #4C1D95 !important;
+            font-weight: 800 !important;
         }}
         div[data-testid="stSegmentedControl"] button[aria-checked="true"],
         div[data-testid="stSegmentedControl"] button[aria-selected="true"],
@@ -784,6 +772,7 @@ def injetar_estilo_mobills(dark_mode: bool = False, eh_admin: bool = False):
             background-color: #6D28D9 !important;
             color: #FFFFFF !important;
             border-color: #6D28D9 !important;
+            box-shadow: 0 4px 12px rgba(109, 40, 217, 0.28) !important;
         }}
         div[data-testid="stSegmentedControl"] button[aria-checked="true"] p,
         div[data-testid="stSegmentedControl"] button[aria-selected="true"] p {{
@@ -1485,8 +1474,8 @@ def renderizar_barra_rodape_itau(perfil_usr: str) -> str:
         "📊 Gráficos",
         "💳 Cartões",
         "🎯 Metas",
-        "🏷️ Categorias",
         "🔀 De-Para",
+        "🏷️ Categorias",
         "👨‍👩‍👧 Membros",
         "👥 Usuários",
         "🔑 Senha",
@@ -1497,69 +1486,42 @@ def renderizar_barra_rodape_itau(perfil_usr: str) -> str:
         st.session_state["menu_principal_ativo"] = "🏠 Início"
 
     ativo = st.session_state["menu_principal_ativo"]
-    grupo_mais = {"☰ Mais", "💳 Cartões", "🎯 Metas", "🏷️ Categorias", "🔀 De-Para", "👨‍👩‍👧 Membros", "👥 Usuários", "🔑 Senha"}
+
+    itens_carrossel = [
+        ("🏠 Início", "🏠 Início", "nav_car_inicio"),
+        ("🧾 Extrato", "🧾 Extrato", "nav_car_extrato"),
+    ]
+    if not eh_visualizador:
+        itens_carrossel.append(("➕ Lançar", "➕ Lançar", "nav_car_lancar"))
+    itens_carrossel.extend([
+        ("📊 Gráficos", "📊 Gráficos", "nav_car_graficos"),
+        ("💳 Cartões", "💳 Cartões", "nav_car_cartoes"),
+        ("🎯 Metas", "🎯 Metas", "nav_car_metas"),
+        ("🔀 De-Para", "🔀 De-Para", "nav_car_depara"),
+        ("🏷️ Categorias", "🏷️ Categorias", "nav_car_categorias"),
+        ("👨‍👩‍👧 Membros", "👨‍👩‍👧 Membros", "nav_car_membros"),
+    ])
+    if p_norm in ("administrador", "admin"):
+        itens_carrossel.append(("👥 Usuários", "👥 Usuários", "nav_car_usuarios"))
+    else:
+        itens_carrossel.append(("🔑 Senha", "🔑 Senha", "nav_car_senha"))
+    itens_carrossel.append(("☰ Mais", "☰ Mais", "nav_car_mais"))
 
     with st.container(border=True):
         st.markdown('<span class="itau-bottom-nav-anchor"></span>', unsafe_allow_html=True)
-        b1, b2, b3, b4, b5 = st.columns(5)
-        with b1:
-            if st.button(
-                "🏠\nInício",
-                type="primary" if ativo == "🏠 Início" else "secondary",
-                use_container_width=True,
-                key="nav_bot_inicio",
-            ):
-                st.session_state["menu_principal_ativo"] = "🏠 Início"
-                st.rerun()
-        with b2:
-            if st.button(
-                "🧾\nExtrato",
-                type="primary" if ativo == "🧾 Extrato" else "secondary",
-                use_container_width=True,
-                key="nav_bot_extrato",
-            ):
-                st.session_state["menu_principal_ativo"] = "🧾 Extrato"
-                st.rerun()
-        with b3:
-            if eh_visualizador:
+        cols = st.columns(len(itens_carrossel))
+        for col, (alvo, rotulo, k) in zip(cols, itens_carrossel):
+            with col:
                 if st.button(
-                    "💳\nCartões",
-                    type="primary" if ativo == "💳 Cartões" else "secondary",
+                    rotulo,
+                    type="primary" if ativo == alvo else "secondary",
                     use_container_width=True,
-                    key="nav_bot_cartoes_v",
+                    key=k,
                 ):
-                    st.session_state["menu_principal_ativo"] = "💳 Cartões"
+                    st.session_state["menu_principal_ativo"] = alvo
                     st.rerun()
-            else:
-                if st.button(
-                    "➕\nLançar",
-                    type="primary" if ativo == "➕ Lançar" else "secondary",
-                    use_container_width=True,
-                    key="nav_bot_lancar",
-                ):
-                    st.session_state["menu_principal_ativo"] = "➕ Lançar"
-                    st.rerun()
-        with b4:
-            if st.button(
-                "📊\nGráficos",
-                type="primary" if ativo == "📊 Gráficos" else "secondary",
-                use_container_width=True,
-                key="nav_bot_graficos",
-            ):
-                st.session_state["menu_principal_ativo"] = "📊 Gráficos"
-                st.rerun()
-        with b5:
-            if st.button(
-                "☰\nMais",
-                type="primary" if ativo in grupo_mais else "secondary",
-                use_container_width=True,
-                key="nav_bot_mais",
-            ):
-                st.session_state["menu_principal_ativo"] = "☰ Mais"
-                st.rerun()
 
     return st.session_state["menu_principal_ativo"]
-
 
 def renderizar_lista_rankeada_mobills(
     df_agrupado: pd.DataFrame,
@@ -2631,32 +2593,6 @@ def renderizar_tela_boas_vindas_itau(
         """,
         unsafe_allow_html=True,
     )
-
-    # 2. Fileira de Atalhos Compactos Estilo Itaú (logo abaixo do Olá usuário)
-    eh_visualizador = perfil_usuario == "Visualizador"
-    sc1, sc2, sc3, sc4 = st.columns(4)
-    with sc1:
-        st.markdown('<span class="itau-shortcut-row-anchor"></span>', unsafe_allow_html=True)
-        if not eh_visualizador:
-            if st.button("➕\nLançar", use_container_width=True, key="home_sc_lancar"):
-                st.session_state["menu_principal_ativo"] = "➕ Lançar"
-                st.rerun()
-        else:
-            if st.button("🧾\nExtrato", use_container_width=True, key="home_sc_extrato_v"):
-                st.session_state["menu_principal_ativo"] = "🧾 Extrato"
-                st.rerun()
-    with sc2:
-        if st.button("💳\nCartões", use_container_width=True, key="home_sc_cartoes"):
-            st.session_state["menu_principal_ativo"] = "💳 Cartões"
-            st.rerun()
-    with sc3:
-        if st.button("🎯\nMetas", use_container_width=True, key="home_sc_metas"):
-            st.session_state["menu_principal_ativo"] = "🎯 Metas"
-            st.rerun()
-    with sc4:
-        if st.button("🔀\nDe-Para", use_container_width=True, key="home_sc_depara"):
-            st.session_state["menu_principal_ativo"] = "🔀 De-Para"
-            st.rerun()
 
     # Navegação de Mês
     c_m1, c_m2, c_m3 = st.columns([0.8, 3, 0.8])
