@@ -10,14 +10,20 @@ def brl(valor, ocultar=False):
     return "••••" if ocultar else f"R$ {valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-def selecionar_mes(chave):
-    d = st.date_input("Mês de referência", value=hoje_local().replace(day=1), format="DD/MM/YYYY", key=chave)
-    st.caption("O dia escolhido é ignorado; o relatório considera o mês inteiro.")
-    return d.strftime("%Y-%m")
+def selecionar_mes(chave, padrao=None):
+    hoje = hoje_local()
+    padrao = padrao or hoje.strftime("%Y-%m")
+    ano_padrao, mes_padrao = map(int, padrao.split("-"))
+    nomes = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
+    with st.container(horizontal=True):
+        mes = st.selectbox("Mês", range(1, 13), index=mes_padrao - 1, format_func=lambda m: nomes[m-1], key=chave + "_mes")
+        anos = list(range(min(2020, ano_padrao), max(hoje.year + 6, ano_padrao + 1)))
+        ano = st.selectbox("Ano", anos, index=anos.index(ano_padrao), key=chave + "_ano")
+    return f"{ano:04d}-{mes:02d}"
 
 
 def cards_faturas(lancamentos, cartoes, mes, ocultar=False):
-    resumo = resumo_faturas(lancamentos, cartoes, mes)
+    resumo = resumo_faturas(lancamentos, cartoes, mes, faturas=st.session_state.get("faturas_conciliadas"))
     if resumo.empty:
         st.info("Cadastre um cartão para acompanhar suas faturas.")
         return resumo
@@ -25,6 +31,9 @@ def cards_faturas(lancamentos, cartoes, mes, ocultar=False):
         with st.container(border=True):
             st.subheader(r["cartao"])
             st.caption(f"{r['status']} · Fecha {r['fechamento']:%d/%m/%Y} · Vence {r['vencimento']:%d/%m/%Y}")
+            st.caption(f"Conciliação: {r['conciliacao']}")
+            if r["base_limite_data"]:
+                st.caption(f"Limite estimado a partir da fatura fechada em {r['base_limite_data']}, atualizado pelos lançamentos e pagamentos posteriores.")
             with st.container(horizontal=True):
                 st.metric("A pagar no mês", brl(r["a_pagar"], ocultar))
                 st.metric("Limite disponível agora", brl(r["disponivel"], ocultar))
@@ -55,7 +64,7 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
                 nome = st.selectbox("Cartão", configs["cartao"].tolist())
                 valor = st.number_input("Valor total (R$)", min_value=0.01, step=1., format="%.2f")
                 data = st.date_input("Data da operação", value=hoje_local(), format="DD/MM/YYYY")
-                titular = st.selectbox("Titular", titulares)
+                titular = "Família / Casa"
                 descricao = st.text_input("Descrição", value=acao)
                 if acao == "Pagamento de fatura":
                     contas = sorted({str(c) for c in lancamentos.get("conta", []) if not resolver_cartao(c, cartoes)})
@@ -92,6 +101,44 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
                     st.session_state["feedback_operacao"] = "Operação registrada. Fatura e limite atualizados."
                     st.rerun()
     dados = itens_faturas(lancamentos, cartoes)
+    faturas = st.session_state.get("faturas_conciliadas", pd.DataFrame())
+    if not faturas.empty:
+        selecionadas = faturas[faturas["mes_fatura"].eq(mes)]
+        for _, f in selecionadas.iterrows():
+            from importacao_ui import conferir_fatura
+            from google_services import salvar_fatura, reescrever_lancamentos
+            soma, pendencias = conferir_fatura(lancamentos, cartoes, f)
+            with st.container(border=True):
+                st.markdown(f"**Concluir conciliação de {f['cartao']} — {mes[5:]}/{mes[:4]}**")
+                st.caption("Fechar o mês confirma a conferência dos lançamentos; a situação de pagamento continua sendo acompanhada separadamente.")
+                confere = abs(soma - float(f["total_fatura"])) <= .01
+                st.write(f"Lançamentos conciliados: {brl(soma, ocultar)} · Pendências: {pendencias}")
+                if not confere:
+                    st.warning("Os lançamentos conciliados foram alterados e não conferem com o PDF. Reimporte a fatura e revise as correspondências.")
+                if pendencias:
+                    st.info("Revise as compras provisórias abaixo. Se pertencerem a outra fatura, ajuste o mês; a compra continuará no histórico.")
+                    alvo = dados[dados["_cartao"].eq(f["cartao"]) & dados["_mes_fatura"].eq(mes) & ~dados["_pagamento"]]
+                    pendentes = alvo[~alvo.get("status_conciliacao", pd.Series("", index=alvo.index)).eq("Conciliado")]
+                    colunas = ["id_transacao", "data", "descricao", "mes_fatura"]
+                    if pode_editar:
+                        ed = st.data_editor(pendentes[colunas], hide_index=True, width="stretch", key=f"ajustar_mes_{f['cartao']}_{mes}",
+                                            disabled=["id_transacao", "data", "descricao"], column_config={"id_transacao": None, "mes_fatura": "Fatura correta (AAAA-MM)"})
+                        if st.button("Salvar meses das compras pendentes", key=f"salvar_mes_{f['cartao']}_{mes}"):
+                            import re
+                            if not ed["mes_fatura"].astype(str).map(lambda m: bool(re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", m))).all():
+                                st.error("Informe meses válidos no formato AAAA-MM.")
+                            else:
+                                atualizado = lancamentos.copy()
+                                for _, r in ed.iterrows():
+                                    mask = atualizado["id_transacao"].astype(str).eq(str(r["id_transacao"]))
+                                    atualizado.loc[mask, ["mes_fatura", "mes_ref"]] = r["mes_fatura"]
+                                reescrever_lancamentos(atualizado)
+                                st.rerun()
+                if pode_editar and st.button("Concluir conciliação do mês", key=f"fechar_fatura_{f['cartao']}_{mes}",
+                                             disabled=not confere or bool(pendencias), type="primary"):
+                    salvar_fatura({**f.to_dict(), "status": "Mês conciliado"})
+                    st.session_state["feedback_operacao"] = "Mês conciliado com o total do PDF."
+                    st.rerun()
     if pode_editar:
         with st.expander("Vincular pagamento bancário já importado"):
             candidatos = dados[dados["_cartao"].eq("") & dados["tipo"].eq("Despesa")]
@@ -125,13 +172,11 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
 def tela_relatorios(lancamentos, cartoes, ocultar=False):
     st.subheader("DRE e Fluxo de Caixa")
     mes = selecionar_mes("relatorio_mes")
-    membros = ["Todos"] + sorted(set(lancamentos.get("titular", [])))
-    titular = st.selectbox("Membro da família", membros)
-    dados = lancamentos if titular == "Todos" else lancamentos[lancamentos["titular"].eq(titular)]
+    dados = lancamentos
     modo = st.segmented_control("Relatório", ["DRE", "Fluxo de Caixa"], default="DRE")
     if modo != "Fluxo de Caixa":
         st.caption("DRE gerencial por competência (mes_ref). Compras e parcelas são despesas; estornos reduzem despesas. Pagamentos de fatura, transferências e resgates ficam fora do resultado operacional.")
-        receita, despesa, detalhe = dre(dados, cartoes, mes)
+        receita, despesa, detalhe = dre(dados, cartoes, mes, st.session_state.get("rateios_financeiros"))
         with st.container(horizontal=True):
             st.metric("Receitas operacionais", brl(receita, ocultar), border=True)
             st.metric("Despesas líquidas", brl(despesa, ocultar), border=True)

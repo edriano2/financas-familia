@@ -6,6 +6,8 @@ import pandas as pd
 import gspread
 from gspread.exceptions import APIError
 import streamlit as st
+from conciliacao import EXTRAS, FATURA_COLUNAS
+from classificacao import REGRA_COLUNAS, RATEIO_COLUNAS
 from google.oauth2.service_account import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
@@ -26,11 +28,13 @@ MESES_PT = {
 ABAS_PADRAO = {
     "Lancamentos": [
         "id_transacao", "data", "mes_ref", "conta", "titular", "descricao",
-        "valor", "tipo", "categoria", "subcategoria", "arquivo_origem", "cartao_fatura", "mes_fatura"
+        "valor", "tipo", "categoria", "subcategoria", "arquivo_origem", "cartao_fatura", "mes_fatura", *EXTRAS
     ],
+    "Faturas": FATURA_COLUNAS,
+    "Rateios": RATEIO_COLUNAS,
     "Categorias": ["categoria", "subcategoria", "tipo"],
     "Membros": ["titular", "perfil"],
-    "Regras_De_Para": ["palavra_chave", "categoria", "subcategoria"],
+    "Regras_De_Para": REGRA_COLUNAS,
     "Orcamento": ["categoria", "subcategoria", "limite_mensal"],
     "Cartoes": ["cartao", "instituicao", "titular", "limite_total", "dia_fechamento", "dia_vencimento", "aliases"],
     "Usuarios": ["usuario", "nome_exibicao", "senha_hash", "perfil", "ativo"],
@@ -361,9 +365,8 @@ def _migrar_aba_com_valores(sheet, nome_aba: str, valores: list[list]):
 
     df_antigo = df_antigo[colunas_esperadas]
     ws = _executar_com_retry(lambda: sheet.worksheet(nome_aba))
-    _executar_com_retry(lambda: ws.clear())
     linhas = [colunas_esperadas] + df_antigo.astype(str).values.tolist()
-    _executar_com_retry(lambda: ws.update(values=linhas, range_name="A1", value_input_option="RAW"))
+    _substituir_tabela(ws, linhas)
     if nome_aba == "Usuarios":
         _garantir_usuario_edriano(ws, linhas)
 
@@ -529,55 +532,56 @@ def carregar_dados() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataF
     return df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes, hora_sync
 
 
+def _linhas_lancamentos(df):
+    rows = []
+    for _, r in df.iterrows():
+        row = []
+        for col in ABAS_PADRAO["Lancamentos"]:
+            v = r.get(col, "")
+            if pd.isna(v):
+                v = ""
+            row.append(round(float(v or 0), 2) if col == "valor" else str(v))
+        rows.append(row)
+    return rows
+
+
 def salvar_lancamentos(novos_df: pd.DataFrame):
     sheet = _abrir_planilha()
     ws = _executar_com_retry(lambda: sheet.worksheet("Lancamentos"))
-
-    rows = []
-    for _, r in novos_df.iterrows():
-        rows.append([
-            str(r["id_transacao"]),
-            str(r["data"])[:10],
-            str(r["mes_ref"])[:7],
-            str(r["conta"]),
-            str(r.get("titular", "Família / Casa") or "Família / Casa"),
-            str(r["descricao"]),
-            round(float(r["valor"]), 2),
-            str(r["tipo"]),
-            str(r["categoria"]),
-            str(r.get("subcategoria", "Geral") or "Geral"),
-            str(r["arquivo_origem"]),
-            str(r.get("cartao_fatura", "") or ""),
-            str(r.get("mes_fatura", "") or ""),
-        ])
+    rows = _linhas_lancamentos(novos_df)
     if rows:
         _executar_com_retry(lambda: ws.append_rows(rows, value_input_option="RAW"))
         st.cache_data.clear()
 
 
+def _substituir_tabela(ws, linhas):
+    # Escreve primeiro: uma falha de rede não deixa a aba inteira vazia.
+    antigos = len(_executar_com_retry(lambda: ws.get_all_values()))
+    _executar_com_retry(lambda: ws.update(values=linhas, range_name="A1", value_input_option="RAW"))
+    if antigos > len(linhas):
+        _executar_com_retry(lambda: ws.batch_clear([f"A{len(linhas)+1}:Z{antigos}"]))
+
+
 def reescrever_lancamentos(df_atualizado: pd.DataFrame):
     sheet = _abrir_planilha()
     ws = _executar_com_retry(lambda: sheet.worksheet("Lancamentos"))
+    _substituir_tabela(ws, [ABAS_PADRAO["Lancamentos"]] + _linhas_lancamentos(df_atualizado))
+    st.cache_data.clear()
 
-    linhas = [ABAS_PADRAO["Lancamentos"]]
-    for _, r in df_atualizado.iterrows():
-        linhas.append([
-            str(r["id_transacao"]),
-            str(r["data"])[:10],
-            str(r["mes_ref"])[:7],
-            str(r["conta"]),
-            str(r.get("titular", "Família / Casa") or "Família / Casa"),
-            str(r["descricao"]),
-            round(float(r["valor"]), 2),
-            str(r["tipo"]),
-            str(r["categoria"]),
-            str(r.get("subcategoria", "Geral") or "Geral"),
-            str(r["arquivo_origem"]),
-            str(r.get("cartao_fatura", "") or ""),
-            str(r.get("mes_fatura", "") or ""),
-        ])
-    _executar_com_retry(lambda: ws.clear())
-    _executar_com_retry(lambda: ws.update(values=linhas, range_name="A1", value_input_option="RAW"))
+
+def carregar_faturas():
+    dfs, _ = _ler_todas_abas_batch()
+    return dfs["Faturas"].copy()
+
+
+def salvar_fatura(fatura):
+    df = carregar_faturas()
+    if not df.empty:
+        df = df[~(df["cartao"].eq(fatura["cartao"]) & df["mes_fatura"].eq(fatura["mes_fatura"]))]
+    df = pd.concat([df, pd.DataFrame([fatura])], ignore_index=True).fillna("")
+    ws = _executar_com_retry(lambda: _abrir_planilha().worksheet("Faturas"))
+    linhas = [FATURA_COLUNAS] + df.reindex(columns=FATURA_COLUNAS, fill_value="").astype(str).values.tolist()
+    _substituir_tabela(ws, linhas)
     st.cache_data.clear()
 
 
@@ -620,16 +624,29 @@ def salvar_regras_tabela(df_regras_novo: pd.DataFrame):
     sheet = _abrir_planilha()
     ws = _executar_com_retry(lambda: sheet.worksheet("Regras_De_Para"))
 
-    linhas = [ABAS_PADRAO["Regras_De_Para"]]
-    for _, r in df_regras_novo.iterrows():
-        kw = str(r["palavra_chave"]).upper().strip()
-        cat = str(r["categoria"]).strip()
-        if not kw or not cat:
-            continue
-        sub = str(r.get("subcategoria", "Geral") or "Geral").strip()
-        linhas.append([kw, cat, sub])
-    _executar_com_retry(lambda: ws.clear())
-    _executar_com_retry(lambda: ws.update(values=linhas, range_name="A1", value_input_option="RAW"))
+    df = df_regras_novo.copy().fillna("")
+    for c in REGRA_COLUNAS:
+        if c not in df:
+            df[c] = ""
+    df = df[df["palavra_chave"].astype(str).str.strip().ne("") & df["categoria"].astype(str).str.strip().ne("")]
+    _substituir_tabela(ws, [REGRA_COLUNAS] + df[REGRA_COLUNAS].astype(str).values.tolist())
+    st.cache_data.clear()
+
+
+def carregar_rateios():
+    dfs, _ = _ler_todas_abas_batch()
+    df = dfs["Rateios"].copy()
+    if not df.empty:
+        df["valor"] = _limpar_numero(df["valor"])
+    return df
+
+
+def salvar_rateio(id_transacao, partes):
+    df = carregar_rateios()
+    df = df[df["id_transacao"].astype(str).ne(str(id_transacao))]
+    df = pd.concat([df, partes], ignore_index=True).fillna("")
+    ws = _executar_com_retry(lambda: _abrir_planilha().worksheet("Rateios"))
+    _substituir_tabela(ws, [RATEIO_COLUNAS] + df[RATEIO_COLUNAS].values.tolist())
     st.cache_data.clear()
 
 

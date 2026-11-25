@@ -115,9 +115,9 @@ class RegrasFinanceiras(unittest.TestCase):
         d = lanc(conta="Banco", cartao_fatura="Master Itaú", mes_fatura="2026-11")
         with patch.object(gs, "_abrir_planilha", return_value=sheet):
             gs.salvar_lancamentos(pd.DataFrame([d]))
-            self.assertEqual(ws.append_rows.call_args.args[0][0][-2:], ["Master Itaú", "2026-11"])
+            self.assertEqual(ws.append_rows.call_args.args[0][0][11:13], ["Master Itaú", "2026-11"])
             gs.reescrever_lancamentos(pd.DataFrame([d]))
-            self.assertEqual(ws.update.call_args.kwargs["values"][1][-2:], ["Master Itaú", "2026-11"])
+            self.assertEqual(ws.update.call_args.kwargs["values"][1][11:13], ["Master Itaú", "2026-11"])
 
 
 if __name__ == "__main__":

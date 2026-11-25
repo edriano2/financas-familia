@@ -18,7 +18,13 @@ class Interface(unittest.TestCase):
                   pd.DataFrame(columns=gs.ABAS_PADRAO["Regras_De_Para"]),
                   pd.DataFrame(gs.ORCAMENTO_INICIAL, columns=gs.ABAS_PADRAO["Orcamento"]), cartoes(), "Teste")
         self.patcher = patch.object(gs, "carregar_dados", return_value=pacote)
-        self.patcher.start()
+        self.dados_mock = self.patcher.start()
+        self.faturas_patcher = patch.object(gs, "carregar_faturas", return_value=pd.DataFrame(columns=gs.ABAS_PADRAO["Faturas"]))
+        self.rateios_patcher = patch.object(gs, "carregar_rateios", return_value=pd.DataFrame(columns=gs.ABAS_PADRAO["Rateios"]))
+        self.faturas_mock = self.faturas_patcher.start()
+        self.rateios_mock = self.rateios_patcher.start()
+        self.addCleanup(self.faturas_patcher.stop)
+        self.addCleanup(self.rateios_patcher.stop)
         self.addCleanup(self.patcher.stop)
         app = AppTest.from_file(str(Path(__file__).with_name("app.py")), default_timeout=30)
         for key, value in dict(autenticado=True, usuario_logado="teste", nome_usuario_logado="Teste",
@@ -63,10 +69,8 @@ class Interface(unittest.TestCase):
         app = self.abrir("lancar")
         app.segmented_control(key="imp_modo_entrada").set_value("Importar arquivo").run()
         self.assertEqual(len(app.exception), 0, str(app.exception))
-        origem = next(s for s in app.selectbox if s.label == "Origem dos lançamentos")
-        origem.select("Cartão de crédito").run()
-        self.assertEqual(len(app.exception), 0, str(app.exception))
-        self.assertTrue(any(s.label == "Cartão da importação" for s in app.selectbox))
+        self.assertTrue(any(s.label == "Cartão Itaú para o CSV e a fatura PDF" for s in app.selectbox))
+        self.assertEqual(len(app.get("file_uploader")), 1)
 
     def test_compra_parcelada_salva_total_exato(self):
         app = self.abrir("cartoes")
@@ -90,6 +94,62 @@ class Interface(unittest.TestCase):
             self.assertEqual(registro["categoria"], "Pagamento de fatura")
             self.assertEqual(registro["cartao_fatura"], "Master Itaú")
             self.assertEqual(registro["conta"], "Conta Itaú")
+
+    def test_seletor_de_cartoes_mes_ano(self):
+        app = self.abrir("cartoes")
+        self.assertTrue(any(s.label == "Mês" for s in app.selectbox))
+        self.assertTrue(any(s.label == "Ano" for s in app.selectbox))
+        self.assertFalse(any(d.label == "Mês de referência" for d in app.date_input))
+
+    def test_membros_removidos_do_menu(self):
+        app = self.abrir("mais")
+        self.assertFalse(any("Membros da família" in b.label for b in app.button))
+
+    def test_ocultacao_manage_app_somente_nao_admin(self):
+        app = self.abrir("inicio", perfil="Visualizador")
+        css = "\n".join(m.value for m in app.markdown)
+        self.assertIn('header[data-testid="stHeader"], #MainMenu', css)
+
+    def test_depara_simula_sem_erros(self):
+        app = self.abrir("depara")
+        next(i for i in app.text_input if i.label == "Testar uma descrição").input("Mercado São Paulo").run()
+        self.assertEqual(len(app.exception), 0, str(app.exception))
+
+    def test_extrato_edita_categoria_e_subcategoria(self):
+        app = self.abrir("extrato")
+        app.segmented_control(key="ext_modo_visualizacao").set_value("Editar e dividir").run()
+        next(s for s in app.selectbox if s.key and s.key.startswith("edit_categoria_")).select("Saúde").run()
+        with patch.object(gs, "reescrever_lancamentos") as salvar:
+            app.button(key="salvar_categoria_lancamento").click().run()
+            self.assertEqual(len(app.exception), 0, str(app.exception))
+            registro = salvar.call_args.args[0].iloc[0]
+            self.assertEqual(registro["categoria"], "Saúde")
+            self.assertEqual(registro["classificacao_manual"], "Sim")
+            self.assertEqual(registro["valor"], 100.)
+
+    def test_extrato_divide_sem_duplicar_financeiro(self):
+        app = self.abrir("extrato")
+        app.segmented_control(key="ext_modo_visualizacao").set_value("Editar e dividir").run()
+        app.segmented_control(key="acao_editar_lancamento").set_value("Dividir lançamento").run()
+        self.assertEqual(len(app.exception), 0, str(app.exception))
+        with patch.object(gs, "salvar_rateio") as salvar:
+            app.button(key="salvar_rateio").click().run()
+            self.assertEqual(len(app.exception), 0, str(app.exception))
+            partes = salvar.call_args.args[1]
+            self.assertEqual(len(partes), 2)
+            self.assertEqual(partes["valor"].sum(), 100.)
+
+    def test_fechamento_de_mes_conferido(self):
+        app = self.abrir("cartoes")
+        self.dados_mock.return_value[0]["status_conciliacao"] = "Conciliado"
+        self.dados_mock.return_value[0]["mes_fatura"] = "2026-11"
+        self.faturas_mock.return_value = pd.DataFrame([dict(cartao="Master Itaú", mes_fatura="2026-11", fechamento="2026-11-04",
+            vencimento="2026-11-11", total_fatura=100., limite_total=1000., limite_utilizado=100., total_futuro=0., status="Conferida", arquivo_origem="teste.pdf", hash_arquivo="teste")])
+        app.run()
+        self.assertEqual(len(app.exception), 0, str(app.exception))
+        with patch.object(gs, "salvar_fatura") as salvar:
+            next(b for b in app.button if b.label == "Concluir conciliação do mês").click().run()
+            self.assertEqual(salvar.call_args.args[0]["status"], "Mês conciliado")
 
 
 if __name__ == "__main__":

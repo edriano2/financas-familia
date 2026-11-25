@@ -45,6 +45,12 @@ def resolver_cartao(nome, cartoes):
         aliases = str(r.get("aliases", "") or "").split(";")
         if any(normalizar(nome_agrupado(a, True)) == normalizar(nome) for a in [c, *aliases] if a.strip()):
             return nome_agrupado(c, True)
+    # Compatibilidade com o único cartão Itaú do cadastro legado deste app.
+    if "master" in normalizar(nome) and "itau" in normalizar(nome):
+        legados = [r["cartao"] for _, r in cartoes.iterrows()
+                   if normalizar(r["cartao"]) in ("itau personalite", "itau personnalite")]
+        if len(legados) == 1:
+            return nome_agrupado(legados[0], True)
     return ""
 
 
@@ -113,7 +119,7 @@ def itens_faturas(lancamentos, cartoes):
     return df
 
 
-def resumo_faturas(lancamentos, cartoes, mes, hoje=None):
+def resumo_faturas(lancamentos, cartoes, mes, hoje=None, faturas=None):
     hoje = hoje or hoje_local()
     df = itens_faturas(lancamentos, cartoes)
     rows = []
@@ -128,6 +134,35 @@ def resumo_faturas(lancamentos, cartoes, mes, hoje=None):
         # Todas as parcelas já lançadas comprometem o limite, inclusive as futuras.
         usado = max(0., round(-compras["_sinal"].sum() + pagamentos["_sinal"].sum(), 2))
         inicio, fecha, vence = ciclo_fatura(mes, c["dia_fechamento"], c["dia_vencimento"])
+        conciliacao = "Sem fatura PDF"
+        base_limite_data = ""
+        registros = faturas.copy().fillna("") if faturas is not None else pd.DataFrame()
+        if not registros.empty:
+            registros = registros[registros["cartao"].map(lambda n: resolver_cartao(n, cartoes)).eq(nome)]
+            selecionada = registros[registros["mes_fatura"].eq(mes)]
+            if not selecionada.empty:
+                oficial = selecionada.iloc[-1]
+                total = round(float(oficial["total_fatura"]), 2)
+                pendente = max(0., round(total - pago, 2))
+                fecha = date.fromisoformat(oficial["fechamento"])
+                vence = date.fromisoformat(oficial["vencimento"])
+                conciliacao = oficial["status"]
+                if conciliacao == "Mês conciliado":
+                    confirmados = itens.get("status_conciliacao", pd.Series("", index=itens.index)).eq("Conciliado")
+                    if not confirmados.all() or abs(-itens.loc[confirmados, "_sinal"].sum() - total) > .01:
+                        conciliacao = "Revisar divergências"
+            bases = registros[registros["fechamento"].le(hoje.isoformat())].sort_values("fechamento")
+            if not bases.empty:
+                base = bases.iloc[-1]
+                data_base, mes_base = base["fechamento"], base["mes_fatura"]
+                # O limite do PDF já inclui as parcelas futuras: não as somar novamente.
+                base_linhas = compras.get("base_limite", pd.Series("", index=compras.index)).fillna("").astype(str)
+                novas = compras[base_linhas.eq("") & ((compras["data"] > data_base) | (compras["_mes_fatura"] > mes_base))]
+                pagos_depois = pagamentos[pagamentos["data"] > data_base]
+                usado = max(0., round(float(base["limite_utilizado"]) - novas["_sinal"].sum() + pagos_depois["_sinal"].sum(), 2))
+                c = c.copy()
+                c["limite_total"] = float(base["limite_total"]) or float(c["limite_total"])
+                base_limite_data = data_base
         if total > 0 and pendente <= 0:
             status = "Paga"
         elif hoje > vence and pendente > 0:
@@ -143,11 +178,13 @@ def resumo_faturas(lancamentos, cartoes, mes, hoje=None):
         rows.append(dict(cartao=nome, titular=c["titular"], limite=float(c["limite_total"]),
                          utilizado=usado, disponivel=float(c["limite_total"]) - usado,
                          total=total, pago=pago, a_pagar=pendente, fechamento=fecha,
-                         vencimento=vence, status=status))
+                         vencimento=vence, status=status, conciliacao=conciliacao, base_limite_data=base_limite_data))
     return pd.DataFrame(rows)
 
 
-def dre(lancamentos, cartoes, mes):
+def dre(lancamentos, cartoes, mes, rateios=None):
+    from classificacao import aplicar_rateios
+    lancamentos = aplicar_rateios(lancamentos, rateios)
     df = preparar(lancamentos, cartoes)
     df = df[df["mes_ref"].eq(mes) & ~df["_pagamento"] & df["_natureza"].eq("Operacional")]
     # Créditos no cartão são estornos: reduzem a despesa da categoria.

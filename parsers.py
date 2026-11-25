@@ -31,6 +31,13 @@ def _normalizar_ofx(file_bytes: bytes) -> io.BytesIO:
     return io.BytesIO(texto.encode("utf-8"))
 
 
+def _identidade_conta_ofx(account):
+    numero = str(getattr(account, "account_id", ""))
+    if str(getattr(account, "routing_number", "")).zfill(4) == "0341" and len(numero) >= 9:
+        return numero[:4] + ":" + str(int(numero[4:-1] or "0"))
+    return numero
+
+
 def parse_ofx(file_bytes: bytes, nome_conta: str, nome_arquivo: str, titular_padrao: str = "Família / Casa") -> pd.DataFrame:
     buffer = _normalizar_ofx(file_bytes)
     ofx = OfxParser.parse(buffer)
@@ -58,6 +65,10 @@ def parse_ofx(file_bytes: bytes, nome_conta: str, nome_arquivo: str, titular_pad
                 "categoria": "A Classificar",
                 "subcategoria": "Geral",
                 "arquivo_origem": nome_arquivo,
+                "origem_importacao": "OFX",
+                "chave_origem": str(getattr(tx, "id", "")),
+                "conta_origem": nome_conta,
+                "conta_bancaria_id": _identidade_conta_ofx(account),
             })
 
     return pd.DataFrame(registros)
@@ -70,96 +81,17 @@ def parse_pdf_fatura(
     ano_padrao: int,
     titular_padrao: str = "Família / Casa",
 ) -> pd.DataFrame:
-    padrao_linha = re.compile(
-        r"(\d{2}/\d{2}(?:/\d{2,4})?)\s+(.+?)\s+(-?\s*(?:R\$\s*)?\d{1,3}(?:\.\d{3})*,\d{2})$"
-    )
-    registros = []
-
-    with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
-        for page in pdf.pages:
-            texto = page.extract_text() or ""
-            for linha in texto.splitlines():
-                linha = linha.strip()
-                match = padrao_linha.search(linha)
-                if not match:
-                    continue
-
-                data_txt, desc, valor_txt = match.groups()
-                desc = desc.strip()
-
-                if any(p in desc.upper() for p in ["PAGAMENTO EFETUADO", "SALDO ANTERIOR", "TOTAL DA FATURA"]):
-                    continue
-
-                partes_data = data_txt.split("/")
-                dia, mes = int(partes_data[0]), int(partes_data[1])
-                ano = int(partes_data[2]) if len(partes_data) == 3 else ano_padrao
-                if ano < 100:
-                    ano += 2000
-
-                try:
-                    data_dt = datetime(ano, mes, dia)
-                except ValueError:
-                    continue
-
-                valor_limpo = (
-                    valor_txt.replace("R$", "")
-                    .replace(" ", "")
-                    .replace(".", "")
-                    .replace(",", ".")
-                )
-                valor_num = float(valor_limpo)
-
-                tipo = "Receita" if valor_num < 0 else "Despesa"
-                valor_abs = abs(valor_num)
-                data_str = data_dt.strftime("%Y-%m-%d")
-
-                registros.append({
-                    "id_transacao": gerar_hash_transacao(data_str, desc, valor_abs, nome_conta),
-                    "data": data_str,
-                    "mes_ref": data_dt.strftime("%Y-%m"),
-                    "conta": nome_conta,
-                    "titular": titular_padrao,
-                    "descricao": desc,
-                    "valor": round(valor_abs, 2),
-                    "tipo": tipo,
-                    "categoria": "A Classificar",
-                    "subcategoria": "Geral",
-                    "arquivo_origem": nome_arquivo,
-                })
-
-    return pd.DataFrame(registros)
+    from conciliacao import ler_fatura_itau
+    resultado = ler_fatura_itau(file_bytes, nome_conta, nome_arquivo, titular_padrao)
+    df = resultado["atuais"].copy()
+    df.attrs["fatura"] = resultado["fatura"]
+    df.attrs["futuros"] = resultado["futuros"]
+    return df
 
 
 def aplicar_regras_classificacao(df: pd.DataFrame, df_regras: pd.DataFrame) -> pd.DataFrame:
-    if df.empty:
-        return df
-
-    regras = []
-    if df_regras is not None and not df_regras.empty:
-        regras = list(
-            zip(
-                df_regras["palavra_chave"].astype(str),
-                df_regras["categoria"].astype(str),
-                df_regras["subcategoria"].astype(str),
-            )
-        )
-
-    def classificar(row):
-        cat_atual = str(row.get("categoria", "") or "").strip()
-        sub_atual = str(row.get("subcategoria", "") or "").strip() or "Geral"
-        desc_up = str(row["descricao"]).upper()
-        for palavra, cat, sub in regras:
-            if palavra.strip() and palavra.upper().strip() in desc_up:
-                return pd.Series([cat, sub if sub.strip() else "Geral"])
-        if cat_atual and cat_atual != "A Classificar":
-            return pd.Series([cat_atual, sub_atual])
-        if row["tipo"] == "Receita":
-            return pd.Series(["Receitas", "Salário / Pró-labore"])
-        return pd.Series(["A Classificar", "Geral"])
-
-    df = df.copy()
-    df[["categoria", "subcategoria"]] = df.apply(classificar, axis=1)
-    return df
+    from classificacao import classificar_dataframe
+    return classificar_dataframe(df, df_regras)
 
 
 def _parse_data_flexivel(data_txt: str, ano_padrao: int) -> datetime | None:
@@ -292,6 +224,8 @@ def parse_csv_extrato(
     col_cat = achar_coluna(["categoria", "category"], excluir={c for c in (col_subcat,) if c})
     col_inst = achar_coluna(["instituição", "instituicao", "banco", "instituicao financeira", "instituição financeira"])
     col_origem = achar_coluna(["origem"])
+    col_agencia = achar_coluna(["agência", "agencia"])
+    col_conta_id = achar_coluna(["conta"], excluir={c for c in (col_agencia,) if c})
     col_qtd_parc = achar_coluna(["quantidade de parcelas", "qtd parcelas", "total parcelas"])
     col_num_parc = achar_coluna(["número da parcela", "numero da parcela", "parcela"])
 
@@ -378,6 +312,11 @@ def parse_csv_extrato(
             "categoria": cat_csv if cat_csv else "A Classificar",
             "subcategoria": sub_csv if sub_csv else "Geral",
             "arquivo_origem": nome_arquivo,
+            "origem_importacao": "CSV Multibanco",
+            "conta_origem": conta_linha,
+            "parcela_atual": n_parc if col_qtd_parc and col_num_parc else "",
+            "parcelas_total": q_parc if col_qtd_parc and col_num_parc else "",
+            "conta_bancaria_id": (str(r.get(col_agencia, "")).strip() + ":" + str(r.get(col_conta_id, "")).strip()) if origem_txt == "conta" else "",
         })
 
     return pd.DataFrame(registros)

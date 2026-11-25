@@ -9,9 +9,14 @@ import plotly.express as px
 import streamlit as st
 from financeiro import hoje_local, preparar, resolver_cartao, nome_agrupado
 from telas_financeiras import cards_faturas, tela_faturas, tela_relatorios
+from importacao_ui import tela_importacao
+from classificacao import aplicar_rateios
+from classificacao_ui import tela_depara, tela_editar_lancamento
 from google_services import (
     adicionar_categoria_subcategoria,
     carregar_dados,
+    carregar_faturas,
+    carregar_rateios,
     carregar_usuarios,
     gerar_hash_senha,
     inferir_instituicao_por_nome,
@@ -264,7 +269,7 @@ def injetar_estilo_mobills(
         css += "\n.stApp { background: linear-gradient(180deg, #820AD1 0%, #5A0691 100%) !important; }"
     if not eh_admin:
         css += (
-            '\n[data-testid="manage-app-button"], .stAppDeployButton, div[class*="viewerBadge"], '
+            '\nheader[data-testid="stHeader"], #MainMenu, [data-testid="stToolbar"], [data-testid="stAppViewerBadge"], [data-testid="stAppDeployButton"], [data-testid="manage-app-button"], .stAppDeployButton, div[class*="viewerBadge"], '
             'button[title*="Manage"], a[href*="share.streamlit.io"] '
             "{ display: none !important; visibility: hidden !important; }"
         )
@@ -330,9 +335,9 @@ def obter_saudacao_horario() -> str:
 
 TELAS_VALIDAS = {
     "inicio", "extrato", "lancar", "analises", "mais",
-    "cartoes", "metas", "categorias", "depara", "membros", "conta", "relatorios",
+    "cartoes", "metas", "categorias", "depara", "conta", "relatorios",
 }
-TELAS_DO_MENU_MAIS = {"cartoes", "metas", "categorias", "depara", "membros", "conta", "relatorios"}
+TELAS_DO_MENU_MAIS = {"cartoes", "metas", "categorias", "depara", "conta", "relatorios"}
 TITULOS_TELA = {
     "inicio": "Resumo do mês",
     "extrato": "Extrato",
@@ -344,7 +349,6 @@ TITULOS_TELA = {
     "metas": "Metas e planejamento",
     "categorias": "Categorias",
     "depara": "Regras automáticas",
-    "membros": "Membros da família",
     "conta": "Conta e acessos",
 }
 
@@ -729,7 +733,7 @@ def renderizar_bloco_grafico_mobills(
     with cartao():
         visao_grafico = seletor_pilulas(
             "Visão do Gráfico",
-            ["Despesas por categoria", "Despesas por conta", "Por membro", "Evolução"],
+            ["Despesas por categoria", "Despesas por conta", "Evolução"],
             "Despesas por categoria",
             key="mobills_visao_grafico",
         )
@@ -986,11 +990,8 @@ def renderizar_secao_cartoes(
                 idx_inst = LISTA_INSTITUICOES.index(inst_init) if inst_init in LISTA_INSTITUICOES else 0
                 nova_cc_inst = st.selectbox("Instituição Financeira", LISTA_INSTITUICOES, index=idx_inst, key="cfg_add_cc_inst")
 
-            cc3, cc4, cc5, cc6 = st.columns([1.3, 1.2, 0.8, 0.8])
-            with cc3:
-                tit_init = str(row_ed_c["titular"]).strip() if em_edicao_c else lista_titulares[0]
-                idx_t = lista_titulares.index(tit_init) if tit_init in lista_titulares else 0
-                novo_cc_tit = st.selectbox("Titular do Cartão", lista_titulares, index=idx_t, key="cfg_add_cc_tit")
+            cc4, cc5, cc6 = st.columns([1.2, 0.8, 0.8])
+            novo_cc_tit = str(row_ed_c["titular"]) if em_edicao_c else "Família / Casa"
             with cc4:
                 lim_init = float(row_ed_c["limite_total"]) if em_edicao_c else 5000.0
                 novo_cc_lim = st.number_input("Limite Total (R$)", min_value=0.0, value=lim_init, step=500.0, format="%.2f", key="cfg_add_cc_lim")
@@ -1271,213 +1272,7 @@ def renderizar_secao_depara(
     mapa_cats: dict[str, list[str]],
     somente_leitura: bool = False,
 ):
-    with cartao():
-        st.markdown(
-            '<div class="mb-card-header"><span class="mb-card-title">Regras Automáticas (De-Para)</span>'
-            '</div>',
-            unsafe_allow_html=True,
-        )
-        if not df_regras.empty:
-            fr1, fr2 = st.columns([2, 1])
-            with fr1:
-                filtro_reg_txt = st.text_input(
-                    "Buscar palavra-chave ou destino",
-                    placeholder="Ex: UBER, MINATEL, Alimentação...",
-                    key="cfg_filtro_reg_txt",
-                ).strip().lower()
-            with fr2:
-                cats_filtro_r = ["Todas"] + sorted(df_regras["categoria"].dropna().astype(str).unique().tolist())
-                filtro_reg_cat = st.selectbox("Categoria destino", cats_filtro_r, key="cfg_filtro_reg_cat")
-
-            df_reg_vis = df_regras.copy()
-            if filtro_reg_txt:
-                mask_r = (
-                    df_reg_vis["palavra_chave"].astype(str).str.lower().str.contains(filtro_reg_txt, na=False)
-                    | df_reg_vis["categoria"].astype(str).str.lower().str.contains(filtro_reg_txt, na=False)
-                    | df_reg_vis.get("subcategoria", pd.Series("", index=df_reg_vis.index)).astype(str).str.lower().str.contains(filtro_reg_txt, na=False)
-                )
-                df_reg_vis = df_reg_vis[mask_r]
-            if filtro_reg_cat != "Todas":
-                df_reg_vis = df_reg_vis[df_reg_vis["categoria"].astype(str).str.strip() == filtro_reg_cat]
-
-            st.caption(f"Exibindo {len(df_reg_vis)} de {len(df_regras)} regra(s).")
-
-            for idx_r, rr in df_reg_vis.iterrows():
-                kw_r = str(rr["palavra_chave"]).strip()
-                cat_r = str(rr["categoria"]).strip()
-                sub_r = str(rr.get("subcategoria", "Geral") or "Geral").strip()
-                if somente_leitura:
-                    st.markdown(
-                        f'<div style="padding:5px 2px; border-bottom:1px solid var(--mobills-row-line);">'
-                        f'<code>{html.escape(kw_r)}</code> → <strong>{html.escape(cat_r)}</strong> › {html.escape(sub_r)}</div>',
-                        unsafe_allow_html=True,
-                    )
-                else:
-                    cr1, cr2, cr3 = st.columns([3.8, 0.9, 1.0])
-                    with cr1:
-                        st.markdown(
-                            f'<span class="mb-inline-row"></span>'
-                            f'<div style="padding:4px 2px;"><code>{html.escape(kw_r)}</code> → <strong>{html.escape(cat_r)}</strong> › {html.escape(sub_r)}</div>',
-                            unsafe_allow_html=True,
-                        )
-                    with cr2:
-                        if st.button("✏️", key=f"edit_regra_btn_{idx_r}", help=f"Editar regra {kw_r}"):
-                            st.session_state["edit_regra_idx"] = idx_r
-                            st.rerun()
-                    with cr3:
-                        if st.button("🗑️", key=f"del_regra_btn_{idx_r}", help=f"Excluir regra {kw_r}"):
-                            salvar_regras_tabela(df_regras.drop(index=idx_r).reset_index(drop=True))
-                            if st.session_state.get("edit_regra_idx") == idx_r:
-                                st.session_state.pop("edit_regra_idx", None)
-                            st.session_state["feedback_operacao"] = f"Regra '{kw_r}' excluída!"
-                            st.rerun()
-        else:
-            st.caption("Nenhuma regra automática cadastrada ainda.")
-
-        if somente_leitura:
-            st.caption("Seu perfil está em modo Visualizador.")
-            return
-
-        idx_ed_r = st.session_state.get("edit_regra_idx")
-        em_edicao_r = idx_ed_r is not None and not df_regras.empty and idx_ed_r in df_regras.index
-        row_ed_r = df_regras.loc[idx_ed_r] if em_edicao_r else None
-
-        with st.expander(
-            f"✏️ Editando Regra: {row_ed_r['palavra_chave']}" if em_edicao_r else "➕ Nova Regra De-Para",
-            expanded=(em_edicao_r or df_regras.empty),
-        ):
-            r_c1, r_c2, r_c3 = st.columns([1.4, 1.2, 1.1])
-            with r_c1:
-                kw_in = st.text_input(
-                    "Palavra-chave na descrição",
-                    value=str(row_ed_r["palavra_chave"]).strip() if em_edicao_r else "",
-                    placeholder="Ex: UBER, MINATEL, COFRINHO",
-                    key="cfg_reg_kw",
-                )
-            with r_c2:
-                c_r_init = str(row_ed_r["categoria"]).strip() if em_edicao_r else lista_categorias[0]
-                idx_cr = lista_categorias.index(c_r_init) if c_r_init in lista_categorias else 0
-                cat_r_sel = st.selectbox("Categoria destino", lista_categorias, index=idx_cr, key="cfg_reg_cat")
-            with r_c3:
-                subs_r = mapa_cats.get(cat_r_sel, ["Geral"])
-                s_r_init = str(row_ed_r.get("subcategoria", "Geral") or "Geral").strip() if em_edicao_r else subs_r[0]
-                idx_sr = subs_r.index(s_r_init) if s_r_init in subs_r else 0
-                sub_r_sel = st.selectbox("Subcategoria destino", subs_r, index=idx_sr, key="cfg_reg_sub")
-
-            b_r1, b_r2 = st.columns([2, 1]) if em_edicao_r else [st.container(), None]
-            with b_r1:
-                if st.button("Salvar Regra De-Para", type="primary", width="stretch", key="cfg_btn_save_reg"):
-                    if not kw_in.strip():
-                        st.warning("Informe a palavra-chave.")
-                    else:
-                        df_r_base = df_regras.copy() if not df_regras.empty else pd.DataFrame(columns=["palavra_chave", "categoria", "subcategoria"])
-                        if em_edicao_r and not df_r_base.empty:
-                            df_r_base = df_r_base.drop(index=idx_ed_r)
-                        novo_r_df = pd.DataFrame([{
-                            "palavra_chave": kw_in.strip().upper(),
-                            "categoria": cat_r_sel,
-                            "subcategoria": sub_r_sel,
-                        }])
-                        salvar_regras_tabela(pd.concat([df_r_base, novo_r_df], ignore_index=True))
-                        st.session_state.pop("edit_regra_idx", None)
-                        st.session_state["feedback_operacao"] = f"Regra '{kw_in.strip().upper()}' salva!"
-                        st.rerun()
-            if em_edicao_r and b_r2 is not None:
-                with b_r2:
-                    if st.button("Cancelar", width="stretch", key="cfg_btn_cancel_reg"):
-                        st.session_state.pop("edit_regra_idx", None)
-                        st.rerun()
-
-
-def renderizar_secao_membros(
-    df_membros: pd.DataFrame,
-    somente_leitura: bool = False,
-):
-    with cartao():
-        st.markdown(
-            '<div class="mb-card-header"><span class="mb-card-title">Membros da Família</span>'
-            '</div>',
-            unsafe_allow_html=True,
-        )
-        for idx_m, rm in df_membros.iterrows():
-            tit_m = str(rm["titular"]).strip()
-            perf_m = str(rm.get("perfil", "Membro") or "Membro").strip()
-            if somente_leitura:
-                st.markdown(
-                    f'<div style="padding:6px 2px; border-bottom:1px solid var(--mobills-row-line);">'
-                    f'<strong>👤 {html.escape(tit_m)}</strong> ({html.escape(perf_m)})</div>',
-                    unsafe_allow_html=True,
-                )
-            else:
-                cm1, cm2, cm3 = st.columns([3.8, 0.9, 1.0])
-                with cm1:
-                    st.markdown(
-                        f'<span class="mb-inline-row"></span>'
-                        f'<div style="padding:6px 2px;"><strong>👤 {html.escape(tit_m)}</strong> '
-                        f'<span style="font-size:0.78rem; opacity:0.75;">({html.escape(perf_m)})</span></div>',
-                        unsafe_allow_html=True,
-                    )
-                with cm2:
-                    if st.button("✏️", key=f"edit_membro_btn_{idx_m}", help=f"Editar membro {tit_m}"):
-                        st.session_state["edit_membro_idx"] = idx_m
-                        st.rerun()
-                with cm3:
-                    if st.button("🗑️", key=f"del_membro_btn_{idx_m}", disabled=(tit_m == "Família / Casa"), help=f"Excluir {tit_m}"):
-                        salvar_membros_tabela(df_membros.drop(index=idx_m).reset_index(drop=True))
-                        if st.session_state.get("edit_membro_idx") == idx_m:
-                            st.session_state.pop("edit_membro_idx", None)
-                        st.session_state["feedback_operacao"] = f"Membro '{tit_m}' excluído!"
-                        st.rerun()
-
-        if somente_leitura:
-            st.caption("Seu perfil está em modo Visualizador.")
-            return
-
-        idx_ed_m = st.session_state.get("edit_membro_idx")
-        em_edicao_m = idx_ed_m is not None and not df_membros.empty and idx_ed_m in df_membros.index
-        row_ed_m = df_membros.loc[idx_ed_m] if em_edicao_m else None
-
-        with st.expander(
-            f"✏️ Editando Membro: {row_ed_m['titular']}" if em_edicao_m else "➕ Novo Membro da Família",
-            expanded=em_edicao_m,
-        ):
-            nm1, nm2 = st.columns([1.5, 1.2])
-            with nm1:
-                novo_mem_nome = st.text_input(
-                    "Nome do Membro",
-                    value=str(row_ed_m["titular"]).strip() if em_edicao_m else "",
-                    placeholder="Ex: Edriano, Luciane...",
-                    key="cfg_add_mem_nome",
-                )
-            with nm2:
-                novo_mem_perf = st.text_input(
-                    "Perfil / Observação",
-                    value=str(row_ed_m.get("perfil", "Responsável") or "Responsável").strip() if em_edicao_m else "Responsável",
-                    key="cfg_add_mem_perf",
-                )
-            b_m1, b_m2 = st.columns([2, 1]) if em_edicao_m else [st.container(), None]
-            with b_m1:
-                if st.button("Salvar Membro", type="primary", width="stretch", key="cfg_btn_add_mem"):
-                    if novo_mem_nome.strip():
-                        if em_edicao_m:
-                            df_m_mod = df_membros.copy()
-                            df_m_mod.at[idx_ed_m, "titular"] = novo_mem_nome.strip()
-                            df_m_mod.at[idx_ed_m, "perfil"] = novo_mem_perf.strip() or "Membro"
-                            salvar_membros_tabela(df_m_mod)
-                            st.session_state.pop("edit_membro_idx", None)
-                        else:
-                            df_m_comb = pd.concat(
-                                [df_membros, pd.DataFrame([{"titular": novo_mem_nome.strip(), "perfil": novo_mem_perf.strip() or "Membro"}])],
-                                ignore_index=True,
-                            )
-                            salvar_membros_tabela(df_m_comb)
-                        st.session_state["feedback_operacao"] = f"Membro '{novo_mem_nome.strip()}' salvo!"
-                        st.rerun()
-            if em_edicao_m and b_m2 is not None:
-                with b_m2:
-                    if st.button("Cancelar", width="stretch", key="cfg_btn_cancel_mem"):
-                        st.session_state.pop("edit_membro_idx", None)
-                        st.rerun()
+    tela_depara(df_regras, df_lanc, mapa_cats, not somente_leitura, st.session_state.get("ocultar_valores", False))
 
 
 def renderizar_secao_alterar_propria_senha(usuario_logado: str):
@@ -1744,8 +1539,6 @@ def renderizar_hub_mais(eh_admin: bool):
                   width="stretch", on_click=_definir_tela, args=("categorias",))
         st.button("Regras automáticas", icon=":material/rule:", key="hub_btn_depara",
                   width="stretch", on_click=_definir_tela, args=("depara",))
-        st.button("Membros da família", icon=":material/group:", key="hub_btn_membros",
-                  width="stretch", on_click=_definir_tela, args=("membros",))
 
     st.markdown('<div class="hub-group">Conta</div>', unsafe_allow_html=True)
     with st.container(key="hub_conta"):
@@ -1811,6 +1604,8 @@ eh_admin = perfil_usuario_logado == "Administrador"
 
 try:
     df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes, hora_sync = carregar_dados()
+    df_faturas = carregar_faturas()
+    df_rateios = carregar_rateios()
 except Exception:
     st.warning("A API do Google Sheets atingiu o limite temporário de leitura por minuto. Aguarde alguns segundos e tente de novo.")
     if st.button("Recarregar dados", type="primary"):
@@ -1819,6 +1614,8 @@ except Exception:
     st.stop()
 
 st.session_state["historico_financeiro"] = df_lanc
+st.session_state["faturas_conciliadas"] = df_faturas
+st.session_state["rateios_financeiros"] = df_rateios
 
 feedback_op = st.session_state.pop("feedback_operacao", "")
 if feedback_op:
@@ -1861,7 +1658,7 @@ if menu_ativo == "inicio":
     renderizar_inicio(
         nome_usuario=nome_usuario_logado,
         perfil_usuario=perfil_usuario_logado,
-        df_lanc=df_lanc,
+        df_lanc=aplicar_rateios(df_lanc, df_rateios),
         df_cartoes=df_cartoes,
         df_orc=df_orc,
         ocultar_valores=ocultar_valores,
@@ -1874,6 +1671,7 @@ if menu_ativo == "inicio":
 # TELA 1: GRÁFICOS DETALHADOS
 # ==============================================================================
 elif menu_ativo == "analises":
+    df_analise = aplicar_rateios(df_lanc, df_rateios)
     meses_com_dados = sorted(df_lanc["mes_ref"].dropna().unique().tolist(), reverse=True)
     mes_atual = hoje_local().strftime("%Y-%m")
     meses_disponiveis = meses_com_dados if meses_com_dados else [mes_atual]
@@ -1889,22 +1687,9 @@ elif menu_ativo == "analises":
     mes_sel = st.session_state["mes_sel_painel"]
     idx_mes = meses_disponiveis.index(mes_sel)
 
-    opcoes_membro = ["Todos"] + sorted(df_lanc["titular"].dropna().unique().tolist())
+    titular_sel = "Todos"
     opcoes_conta = ["Todas"] + sorted(df_lanc["conta"].dropna().unique().tolist())
-
-    if layout_celular:
-        st.caption("👤 Membro")
-        titular_sel = seletor_pilulas("Membro", opcoes_membro, "Todos", key="pill_filtro_membro")
-        st.caption("💳 Conta / Cartão")
-        conta_sel = seletor_pilulas("Conta", opcoes_conta, "Todas", key="pill_filtro_conta")
-    else:
-        col_pf1, col_pf2 = st.columns([1.15, 1])
-        with col_pf1:
-            st.caption("👤 Filtro rápido por Membro")
-            titular_sel = seletor_pilulas("Membro", opcoes_membro, "Todos", key="pill_filtro_membro")
-        with col_pf2:
-            st.caption("💳 Filtro rápido por Conta / Cartão")
-            conta_sel = seletor_pilulas("Conta", opcoes_conta, "Todas", key="pill_filtro_conta")
+    conta_sel = st.selectbox("Conta / Cartão", opcoes_conta, key="pill_filtro_conta")
 
     ocultar_nao_operacional = st.toggle(
         "🔒 Ocultar Resgates de Aplicação (Cofrinho) e Transferências no resultado",
@@ -1913,7 +1698,7 @@ elif menu_ativo == "analises":
         help="Separa resgates de cofrinho/aplicações e transferências para que resgates de aplicação não pareçam receita operacional.",
     )
 
-    df_mes = df_lanc[df_lanc["mes_ref"] == mes_sel].copy()
+    df_mes = df_analise[df_analise["mes_ref"] == mes_sel].copy()
     if titular_sel != "Todos":
         df_mes = df_mes[df_mes["titular"] == titular_sel]
     if conta_sel != "Todas":
@@ -1987,7 +1772,7 @@ elif menu_ativo == "analises":
 
     if layout_celular:
         renderizar_bloco_grafico_mobills(
-            df_lanc, df_desp, mes_sel, meses_disponiveis, idx_mes,
+            df_analise, df_desp, mes_sel, meses_disponiveis, idx_mes,
             titular_sel, conta_sel, despesas, ocultar_valores, modo_escuro,
             mapa_inst_contas,
         )
@@ -1998,7 +1783,7 @@ elif menu_ativo == "analises":
         col_esq, col_dir = st.columns([1.25, 1])
         with col_esq:
             renderizar_bloco_grafico_mobills(
-                df_lanc, df_desp, mes_sel, meses_disponiveis, idx_mes,
+                df_analise, df_desp, mes_sel, meses_disponiveis, idx_mes,
                 titular_sel, conta_sel, despesas, ocultar_valores, modo_escuro,
                 mapa_inst_contas,
             )
@@ -2066,9 +1851,8 @@ elif menu_ativo == "lancar":
                     key="man_conta",
                 )
 
-            m_c6, m_c7, m_c8 = st.columns(3)
-            with m_c6:
-                man_tit = st.selectbox("Titular / Membro", lista_titulares, key="man_titular")
+            m_c7, m_c8 = st.columns(2)
+            man_tit = "Família / Casa"
             with m_c7:
                 idx_cat_padrao = (
                     lista_categorias.index("Receitas")
@@ -2108,163 +1892,7 @@ elif menu_ativo == "lancar":
                     st.rerun()
 
     else:
-        with cartao():
-            st.markdown(
-                '<div class="mb-card-header"><span class="mb-card-title">Importar Extrato ou Fatura</span>'
-                '<span class="mb-card-badge">OFX, PDF & CSV</span></div>',
-                unsafe_allow_html=True,
-            )
-
-            col_i1, col_i2, col_i3 = st.columns([1.6, 1.4, 0.9])
-            with col_i1:
-                nome_conta = st.text_input(
-                    "Conta Padrão (se CSV não tiver Instituição)",
-                    value="Conta Itaú",
-                    placeholder="Ex: Itaú Personalité, Nubank",
-                    key="imp_nome_conta",
-                )
-            with col_i2:
-                titular_arquivo = st.selectbox("Titular Padrão do Arquivo", lista_titulares, index=0, key="imp_titular_padrao")
-            with col_i3:
-                ano_fatura = st.number_input("Ano (PDF)", min_value=2020, max_value=2035, value=hoje_local().year, key="imp_ano_fatura")
-
-            origem_importacao = st.selectbox("Origem dos lançamentos", ["Conta bancária", "Cartão de crédito"])
-            if origem_importacao == "Cartão de crédito":
-                if df_cartoes.empty:
-                    st.warning("Cadastre o cartão em Mais › Cartões antes de importar a fatura.")
-                    st.stop()
-                nome_conta = st.selectbox("Cartão da importação", df_cartoes["cartao"].tolist())
-                fatura_fixa = st.checkbox("Arquivo corresponde a uma fatura específica", value=True)
-                vencimento_importacao = st.date_input("Mês de vencimento da fatura", value=hoje_local().replace(day=1), format="DD/MM/YYYY")
-                st.caption("Marque fatura específica para PDFs e extratos com parcelas cuja data original da compra é antiga. Todas as linhas serão vinculadas ao mês de vencimento escolhido.")
-            else:
-                fatura_fixa = False
-                if resolver_cartao(nome_conta, df_cartoes):
-                    st.warning("Esse nome está cadastrado como cartão. Use um nome bancário distinto, por exemplo Conta Itaú.")
-                    st.stop()
-
-            arquivo = st.file_uploader("Selecione o arquivo OFX, PDF ou CSV", type=["ofx", "pdf", "csv"], key="imp_file_uploader")
-
-            if arquivo and nome_conta.strip():
-                if st.button("Processar Arquivo", type="primary", width="stretch", key="imp_processar_btn"):
-                    file_bytes = arquivo.getvalue()
-                    ext = arquivo.name.split(".")[-1].lower()
-
-                    if ext == "ofx":
-                        df_lido = parse_ofx(file_bytes, nome_conta.strip(), arquivo.name, titular_arquivo)
-                        mime = "application/x-ofx"
-                    elif ext == "csv":
-                        df_lido = parse_csv_extrato(
-                            file_bytes, nome_conta.strip(), arquivo.name, int(ano_fatura), titular_arquivo
-                        )
-                        mime = "text/csv"
-                    else:
-                        df_lido = parse_pdf_fatura(
-                            file_bytes, nome_conta.strip(), arquivo.name, int(ano_fatura), titular_arquivo
-                        )
-                        mime = "application/pdf"
-
-                    if not df_lido.empty and origem_importacao == "Cartão de crédito":
-                        df_lido["conta"] = nome_conta
-                        if fatura_fixa:
-                            df_lido["mes_fatura"] = vencimento_importacao.strftime("%Y-%m")
-                    if df_lido.empty:
-                        st.warning("Não foi possível identificar lançamentos neste arquivo. Verifique o formato do OFX, PDF ou CSV.")
-                    else:
-                        mes_principal = df_lido["mes_ref"].mode()[0]
-                        link_drive, aviso_drive = upload_arquivo_drive(file_bytes, arquivo.name, mime, mes_principal)
-
-                        ids_existentes = set(df_lanc["id_transacao"].astype(str).tolist())
-                        df_novos = df_lido[~df_lido["id_transacao"].isin(ids_existentes)].copy()
-                        df_novos = aplicar_regras_classificacao(df_novos, df_regras)
-
-                        st.session_state["df_pendente"] = df_novos
-                        st.session_state["link_drive"] = link_drive
-                        st.session_state["aviso_drive"] = aviso_drive
-                        st.session_state["qtd_duplicados"] = len(df_lido) - len(df_novos)
-
-        if "df_pendente" in st.session_state:
-            df_pend = st.session_state["df_pendente"]
-            if st.session_state.get("link_drive"):
-                st.success(f"Arquivo salvo no Google Drive! [Abrir no Drive]({st.session_state['link_drive']})")
-            elif st.session_state.get("aviso_drive"):
-                st.warning(st.session_state["aviso_drive"])
-
-            if st.session_state.get("qtd_duplicados", 0) > 0:
-                st.info(f"{st.session_state['qtd_duplicados']} lançamento(s) já existiam na planilha e foram ignorados.")
-
-            if df_pend.empty:
-                st.warning("Nenhum lançamento inédito para gravar.")
-            else:
-                st.markdown(f"**Conferir e Classificar ({len(df_pend)} novos lançamentos)**")
-
-                tits_escolhidos = []
-                cats_escolhidas = []
-                subs_escolhidas = []
-                novas_regras = []
-
-                for seq_idx, (_, row) in enumerate(df_pend.iterrows()):
-                    uid = f"{seq_idx}_{row['id_transacao']}"
-                    with cartao():
-                        c_desc, c_val = st.columns([3, 1])
-                        cor_tipo = "🟢" if row["tipo"] == "Receita" else "🔴"
-                        c_desc.markdown(f"**{row['descricao']}**\n\n`{row['data']}` • {cor_tipo} {row['tipo']}")
-                        c_val.markdown(f"**{formatar_brl(row['valor'])}**")
-
-                        col_tit, col_cat, col_sub = st.columns([1.1, 1.2, 1.2])
-                        tit_atual = row.get("titular", "Família / Casa")
-                        if tit_atual not in lista_titulares:
-                            tit_atual = lista_titulares[0]
-                        with col_tit:
-                            tit_esc = st.selectbox(
-                                "Titular",
-                                lista_titulares,
-                                index=lista_titulares.index(tit_atual),
-                                key=f"tit_{uid}",
-                            )
-
-                        cat_atual = row["categoria"] if row["categoria"] in lista_categorias else "A Classificar"
-                        with col_cat:
-                            cat_esc = st.selectbox(
-                                "Categoria",
-                                lista_categorias,
-                                index=lista_categorias.index(cat_atual),
-                                key=f"cat_{uid}",
-                            )
-                        subs_disponiveis = mapa_cats.get(cat_esc, ["Geral"])
-                        sub_atual = row["subcategoria"] if row["subcategoria"] in subs_disponiveis else subs_disponiveis[0]
-                        with col_sub:
-                            sub_esc = st.selectbox(
-                                "Subcategoria",
-                                subs_disponiveis,
-                                index=subs_disponiveis.index(sub_atual),
-                                key=f"sub_{uid}",
-                            )
-
-                        tits_escolhidos.append(tit_esc)
-                        cats_escolhidas.append(cat_esc)
-                        subs_escolhidas.append(sub_esc)
-
-                        if row["categoria"] == "A Classificar" and cat_esc != "A Classificar":
-                            if st.checkbox(
-                                "Salvar regra automática para este estabelecimento",
-                                key=f"reg_{uid}",
-                            ):
-                                palavra = " ".join(row["descricao"].split()[:2])
-                                novas_regras.append((palavra, cat_esc, sub_esc))
-
-                if st.button("Gravar no Google Sheets", type="primary", width="stretch", key="imp_gravar_sheets_btn"):
-                    df_pend["titular"] = tits_escolhidos
-                    df_pend["categoria"] = cats_escolhidas
-                    df_pend["subcategoria"] = subs_escolhidas
-                    salvar_lancamentos(df_pend)
-                    salvar_novas_regras(novas_regras)
-                    mes_imp = df_pend["mes_ref"].mode()[0]
-                    st.session_state["ultimo_mes_importado"] = mes_imp
-                    st.session_state["mes_sel_painel"] = mes_imp
-                    del st.session_state["df_pendente"]
-                    st.session_state["feedback_operacao"] = f"{len(df_pend)} lançamentos gravados!"
-                    st.rerun()
+        tela_importacao(df_lanc, df_cartoes, df_regras, ocultar_valores)
 
 # ==============================================================================
 # TELA 3: EXTRATO (TIMELINE + LOGOTIPO DA INSTITUIÇÃO + EXCLUSÃO/EDIÇÃO)
@@ -2273,7 +1901,8 @@ elif menu_ativo == "extrato":
     if df_lanc.empty:
         st.info("Ainda não há lançamentos gravados.")
     else:
-        f_col1, f_col2, f_col3, f_col4 = st.columns([1.4, 1, 1, 1])
+        f_col1, f_col2, f_col4 = st.columns([1.4, 1, 1])
+        filtro_tit_ext = "Todos"
         with f_col1:
             busca = st.text_input("Buscar lançamento", placeholder="Ex: Supermercado, Uber...", key="ext_filtro_busca")
         with f_col2:
@@ -2281,12 +1910,6 @@ elif menu_ativo == "extrato":
                 "Mês",
                 ["Todos"] + sorted(df_lanc["mes_ref"].unique().tolist(), reverse=True),
                 key="ext_filtro_mes",
-            )
-        with f_col3:
-            filtro_tit_ext = st.selectbox(
-                "Membro",
-                ["Todos"] + sorted(df_lanc["titular"].unique().tolist()),
-                key="ext_filtro_titular",
             )
         with f_col4:
             filtro_cat_ext = st.selectbox(
@@ -2339,7 +1962,7 @@ elif menu_ativo == "extrato":
         )
 
         opcoes_ext_view = (
-            ["Linha do tempo", "Editar e excluir"]
+            ["Linha do tempo", "Editar e dividir"]
             if perfil_usuario_logado != "Visualizador"
             else ["Linha do tempo"]
         )
@@ -2370,7 +1993,8 @@ elif menu_ativo == "extrato":
                 conta_safe = html.escape(conta_raw)
                 inst_tx = mapa_inst_contas.get(conta_raw.strip().lower(), inferir_instituicao_por_nome(conta_raw))
                 logo_tx_uri, _ = gerar_logo_instituicao_uri(inst_tx)
-                cat_sub_safe = html.escape(f"{cat} › {sub}")
+                partes_tx = df_rateios[df_rateios["id_transacao"].astype(str).eq(str(r["id_transacao"]))] if not df_rateios.empty else pd.DataFrame()
+                cat_sub_safe = html.escape(" | ".join(f"{p['categoria']} › {p['subcategoria']}" for _, p in partes_tx.iterrows()) if not partes_tx.empty else f"{cat} › {sub}")
                 nat_fluxo = classificar_natureza_fluxo(r)
                 badge_fluxo_html = (
                     f'<span class="mb-tag-user">🏦 {html.escape(nat_fluxo)}</span>'
@@ -2401,65 +2025,7 @@ elif menu_ativo == "extrato":
             st.markdown("".join(blocos_tx), unsafe_allow_html=True)
 
         else:
-            with cartao():
-                st.markdown(
-                    '<div class="mb-card-header"><span class="mb-card-title">Excluir Lançamento Específico</span>'
-                    '<span class="mb-card-badge">Remoção Rápida</span></div>',
-                    unsafe_allow_html=True,
-                )
-                df_del_opts = df_view.head(100).copy()
-                opcoes_del_tx = {
-                    r["id_transacao"]: f"{r['data']} | {r['descricao']} ({formatar_brl(r['valor'])}) - {r['conta']}"
-                    for _, r in df_del_opts.iterrows()
-                }
-                if opcoes_del_tx:
-                    tx_para_del = st.selectbox(
-                        "Selecione o lançamento para excluir",
-                        options=list(opcoes_del_tx.keys()),
-                        format_func=lambda k: opcoes_del_tx[k],
-                        key="ext_sel_del_tx",
-                    )
-                    if st.button("🗑️ Excluir Lançamento Selecionado", width="stretch", key="ext_btn_del_tx"):
-                        df_restante = df_lanc[df_lanc["id_transacao"] != tx_para_del].copy()
-                        reescrever_lancamentos(df_restante)
-                        st.session_state["feedback_operacao"] = "Lançamento excluído com sucesso!"
-                        st.rerun()
-
-            st.caption("Ou edite em lote na tabela abaixo:")
-            todas_subs = sorted(list({s for subs in mapa_cats.values() for s in subs}))
-
-            df_editado = st.data_editor(
-                df_view[["id_transacao", "data", "descricao", "titular", "categoria", "subcategoria", "conta", "tipo", "valor"]],
-                width="stretch",
-                hide_index=True,
-                disabled=["id_transacao", "data", "descricao", "tipo", "valor"],
-                column_config={
-                    "id_transacao": None,
-                    "data": "Data",
-                    "descricao": "Descrição",
-                    "titular": st.column_config.SelectboxColumn("Titular", options=lista_titulares, required=True),
-                    "categoria": st.column_config.SelectboxColumn("Categoria", options=lista_categorias, required=True),
-                    "subcategoria": st.column_config.SelectboxColumn("Subcategoria", options=todas_subs, required=True),
-                    "conta": st.column_config.TextColumn("Conta / Cartão", required=True),
-                    "tipo": "Tipo",
-                    "valor": st.column_config.NumberColumn("Valor (R$)", format="R$ %.2f"),
-                },
-                key="editor_lancamentos",
-            )
-
-            if st.button("Salvar Alterações na Planilha", type="primary", width="stretch", key="ext_salvar_alteracoes_btn"):
-                mapa_edicao = df_editado.set_index("id_transacao")[["titular", "categoria", "subcategoria", "conta"]].to_dict("index")
-                df_atualizado = df_lanc.copy()
-                for idx, r in df_atualizado.iterrows():
-                    tid = r["id_transacao"]
-                    if tid in mapa_edicao:
-                        df_atualizado.at[idx, "titular"] = mapa_edicao[tid]["titular"]
-                        df_atualizado.at[idx, "categoria"] = mapa_edicao[tid]["categoria"]
-                        df_atualizado.at[idx, "subcategoria"] = mapa_edicao[tid]["subcategoria"]
-                        df_atualizado.at[idx, "conta"] = mapa_edicao[tid]["conta"]
-                reescrever_lancamentos(df_atualizado)
-                st.session_state["feedback_operacao"] = "Lançamentos atualizados!"
-                st.rerun()
+            tela_editar_lancamento(df_view, df_lanc, mapa_cats, df_rateios, ocultar_valores)
 
 # ==============================================================================
 # TELA 4: HUB "MAIS" & SUB-TELAS (CARTÕES, METAS, CATEGORIAS, DE-PARA, MEMBROS, USUÁRIOS)
@@ -2502,12 +2068,6 @@ elif menu_ativo == "depara":
         df_regras=df_regras,
         lista_categorias=lista_categorias,
         mapa_cats=mapa_cats,
-        somente_leitura=(perfil_usuario_logado == "Visualizador"),
-    )
-
-elif menu_ativo == "membros":
-    renderizar_secao_membros(
-        df_membros=df_membros,
         somente_leitura=(perfil_usuario_logado == "Visualizador"),
     )
 

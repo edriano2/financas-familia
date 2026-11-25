@@ -1,99 +1,111 @@
-# Finanças da Família — cartões, DRE e Fluxo de Caixa
+# Finanças da Família — conciliação, categorias e rateio
 
-App Streamlit com Google Sheets e Drive. Esta versão foi desenvolvida a partir do ZIP recebido e mantém as telas e integrações existentes.
+Aplicativo Streamlit com Google Sheets e Drive. Esta atualização foi validada com os padrões fornecidos: CSV Multibanco, OFX Itaú de conta corrente e PDF de fatura Itaú em duas colunas. Os arquivos particulares não acompanham o ZIP.
 
-## Executar no Windows
-
-Na pasta do projeto:
+## Instalação e atualização
 
 ```powershell
 python -m pip install -r requirements.txt
-Copy-Item .streamlit/secrets.toml.example .streamlit/secrets.toml
-# Preencha os dados reais em .streamlit/secrets.toml.
 python -m streamlit run app.py
 ```
 
-Também é possível abrir `iniciar.bat` depois de instalar as dependências. Em uma instalação existente, mantenha seu arquivo de secrets. No Streamlit Community Cloud, atualize os arquivos do projeto, as dependências e os secrets do aplicativo.
+Mantenha o arquivo `.streamlit/secrets.toml` da instalação existente. Para uma instalação nova, copie `.streamlit/secrets.toml.example`, preencha os dados e compartilhe a planilha com a conta de serviço. Depois de instalar as dependências, também é possível executar `iniciar.bat`.
 
-Compartilhe a planilha com o e-mail da conta de serviço. Habilite Google Sheets API e Drive API no projeto do Google. O campo `drive_folder_id` é opcional para os cálculos; seu uso é necessário para arquivar os arquivos importados. O aplicativo mantém os avisos para limitações de cota do Drive.
+A atualização acrescenta as abas **Faturas** e **Rateios**, amplia **Regras_De_Para** e adiciona rastreabilidade à aba **Lancamentos**. A aba antiga Membros é preservada apenas por compatibilidade. Faça uma cópia da planilha antes da primeira execução da versão atualizada. A autenticação original foi mantida; altere a senha inicial em uma instalação nova.
 
-A autenticação original foi preservada. Em uma instalação nova, o código original cria o usuário inicial Edriano; altere a senha em Mais → Conta e acessos antes de disponibilizar o aplicativo.
+Não houve acesso nem gravação na planilha real durante o desenvolvimento. As integrações de interface foram testadas com Google Sheets simulado.
 
-## Cartões e faturas
+## Fluxo recomendado: durante o mês e no fechamento
 
-Acesse **Mais → Cartões de crédito**, ou **Acompanhar e pagar faturas** no início.
+1. Cadastre o cartão e seus dias de fechamento/vencimento em **Mais → Cartões**.
+2. Em **Lançar → Importar arquivo**, selecione o cartão Itaú que receberá os Mastercards do CSV. Envie o **CSV Multibanco completo** durante o mês, sempre que quiser atualizar os gastos.
+3. Clique em **Analisar arquivo**. O app preserva cada origem do Multibanco: cartão, conta Itaú e outros bancos não se misturam. Parcelas futuras já presentes no CSV são distribuídas pelos meses de fatura correspondentes.
+4. Confira as correspondências e resolva as linhas sinalizadas para revisão. Clique em **Confirmar importação e conciliação**. Reenviar o mesmo arquivo ou um extrato com período sobreposto mantém as operações já conhecidas.
+5. Importe o **OFX** para complementar a conta corrente. O app preserva o FITID e a identificação de agência/conta. Se o CSV já trouxer uma operação com descrição diferente, a correspondência aparece para revisão, sem criar automaticamente outro débito.
+6. Quando a fatura estiver emitida, envie o **PDF Itaú** na mesma tela. O app identifica vencimento, emissão, total e limites. Lê cada coluna separadamente, concilia as compras já existentes e inclui os itens ausentes.
+7. O app separa o total da fatura atual das parcelas futuras. A soma lida precisa conferir com os totais do PDF; uma leitura incompleta bloqueia a importação.
+8. Em **Cartões**, escolha **Mês** e **Ano**, revise eventuais compras provisórias sem correspondência e clique em **Concluir conciliação do mês**. O fechamento exige que os itens conciliados confiram com o PDF e que não haja pendências no mês.
 
-- O seletor de mês representa o **mês de vencimento** da fatura.
-- Cada cartão mostra fatura, pagamentos, valor restante, limite comprometido e disponível.
-- Estados: futura, aberta, fecha hoje, fechada, vencida e paga. Os dias são ajustados para meses curtos, inclusive fevereiro.
-- Compras até o dia do fechamento, inclusive, entram na fatura que fecha nesse dia. Compras posteriores entram no próximo ciclo. Se o vencimento for anterior ou igual ao dia do fechamento, o vencimento ocorre no mês seguinte ao fechamento.
-- Compra parcelada: informe o **valor total** e a quantidade de parcelas. O total inteiro compromete o limite; as parcelas distribuem o gasto nos meses seguintes, sem perder centavos.
-- Estorno: registre como estorno no cartão, usando a categoria original da compra. Ele reduz a despesa e recompõe o limite.
-- Pagamento: escolha a conta bancária e o mês de vencimento da fatura paga. A operação gera uma única saída bancária e recompõe o limite. Pagamentos parciais são aceitos.
-- Se o pagamento já veio no extrato, use **Vincular pagamento bancário já importado**, em vez de registrar outro débito. O vínculo atualiza a linha existente.
-- Para desfazer um vínculo, retire a categoria Pagamento de fatura no editor do extrato. Para corrigir cartão ou mês pagos, vincule novamente a mesma linha.
+O ano e o mês da fatura são identificados pelo vencimento do PDF. Não é necessário informar um dia para navegar entre os meses. O seletor dos relatórios também usa mês e ano.
 
-O limite é calculado sobre **todos os lançamentos conhecidos**, inclusive parcelas futuras, menos estornos e pagamentos realizados. Para obter um limite fiel ao banco, importe as compras e vincule os pagamentos históricos correspondentes. Sem esse histórico, dívidas antigas continuam aparecendo em aberto. Juros ou encargos precisam estar lançados. Pagamentos acima do valor da fatura recompõem o limite até o máximo cadastrado; a distribuição de créditos entre faturas deve ser conciliada com o banco.
+### Correspondências para revisão
 
-### Agrupamento Itaú
+O app compara origem, conta, sinal, valor, data, descrição e parcela. Ignora acentos, pontuação e diferenças de caixa. Reconhece descrições truncadas quando a correspondência é suficientemente específica.
 
-- Nomes com Itaú/Itáu e Master/Mastercard são agrupados em **Master Itaú**.
-- O grupo utiliza **um limite compartilhado**, considerando o maior limite cadastrado; fechamento e vencimento vêm do primeiro cadastro do grupo. Revise esses dados em Cadastro dos cartões se existirem informações divergentes.
-- Outros nomes podem ser vinculados no cadastro pelo campo **Outros nomes usados no extrato**, separados por `;`. Isso preserva os nomes originais dos lançamentos.
-- Contas bancárias do Itaú são agrupadas como **Conta Itaú** nos gráficos por conta e no Fluxo de Caixa. Cartões cadastrados e nomes vinculados a eles ficam separados das contas bancárias.
-- Use um nome bancário distinto do nome do cartão. O cadastro legado `Itaú Personalité` é tratado como cartão se estiver na aba Cartoes. Para o banco, use `Conta Itaú`.
-- O agrupamento consolida a visualização; não apaga lançamentos ou contas e não remove possíveis transações duplicadas já existentes.
+Quando houver dúvida, escolha uma operação existente, confirme que se trata de uma operação nova ou ignore a linha. Nenhuma sugestão duvidosa é gravada sem essa escolha. Duas linhas não podem ser vinculadas à mesma operação. Os identificadores de todas as fontes conciliadas são guardados, permitindo reenviar CSV, OFX ou PDF sem perder os vínculos.
 
-### Importar fatura
+Se uma compra provisória não constar no PDF do mês, ela não é apagada. Confira sua fatura correta na tela de Cartões. Se um lançamento já conciliado for excluído ou se uma nova compra reabrir o mês, a divergência será sinalizada.
 
-Em **Lançar → Importar arquivo**, escolha a origem Conta bancária ou Cartão de crédito. Para cartão, selecione um cartão cadastrado.
+A ausência de uma operação em um CSV posterior não a exclui do histórico. Compras ou estornos precisam estar explicitamente identificados ou ser corrigidos no extrato.
 
-Marque **Arquivo corresponde a uma fatura específica** e escolha o mês de vencimento quando importar PDF ou extrato de uma fatura já emitida. Isso evita atribuir parcelas ao mês antigo da compra. Desmarque para um extrato de compras cuja fatura deve ser calculada pela data de cada operação.
+## Cartões, pagamentos e limites
 
-O leitor de PDF existente continua dependendo da estrutura textual do arquivo. Revise os lançamentos antes de gravar; arquivos digitalizados sem texto exigem conversão externa.
+- Os cartões Master/Mastercard Itaú são agrupados. Sem uma fatura PDF, o grupo usa o maior limite cadastrado e o ciclo do primeiro cadastro. Revise cadastros divergentes.
+- A fatura PDF fornece uma base de limite com data de fechamento, incluindo o saldo de parcelas futuras. Os lançamentos e pagamentos posteriores atualizam essa base, sem somar novamente as parcelas já incluídas.
+- O limite exibido após a importação é uma estimativa baseada na última fatura e nos movimentos registrados; não é uma consulta em tempo real ao banco.
+- As situações de ciclo e pagamento são independentes da conciliação: uma fatura pode estar conciliada e continuar a pagar.
+- O pagamento anterior impresso no PDF não cria uma nova saída bancária. Registre o pagamento real ou use **Vincular pagamento bancário já importado**, na tela de Cartões. Confira o mês de vencimento pago. Pagamentos parciais são aceitos.
+- Compras no dia do fechamento entram, provisoriamente, no ciclo que fecha nesse dia. O PDF confirmado prevalece sobre essa estimativa, inclusive quando a data original da compra difere do ciclo de processamento do banco.
+- Compras parceladas manuais usam o valor total e o número de parcelas. Todas comprometem o limite; o valor é distribuído sem perder centavos.
+- Use **Estorno no cartão** com a categoria da compra original para reduzir a despesa.
 
-## DRE
+Para nomes antigos, preencha **Outros nomes usados no extrato** no cadastro do cartão, separados por `;`. O único cadastro legado Itaú Personalité também reconhece os nomes Mastercard Itaú para compatibilidade com a versão anterior.
 
-Em **Mais → DRE e Fluxo de Caixa**, selecione DRE, mês e membro.
+Contas bancárias Itaú são agrupadas nas visualizações. A conciliação também considera agência e conta quando disponíveis, para evitar que duas contas distintas sejam confundidas.
 
-DRE gerencial familiar por competência (`mes_ref`): receitas operacionais, despesas líquidas por categoria e resultado operacional. Estornos em cartões reduzem as despesas, em vez de aumentar receitas. Pagamentos de fatura ficam fora da DRE, pois as compras já representam as despesas. Transferências e resgates ficam fora do resultado operacional segundo as regras de classificação do aplicativo. Revise a classificação de lançamentos ambíguos em Extrato.
+## Extrato: editar categoria e subcategoria
 
-## Fluxo de Caixa
+Acesse **Extrato → Editar e dividir** e escolha o lançamento.
 
-No mesmo menu, selecione Fluxo de Caixa.
+Na opção **Categoria**, selecione a categoria e depois uma subcategoria pertencente a ela. Salve a classificação. O valor, a data e os vínculos da conciliação são preservados. Classificações manuais ficam protegidas das regras automáticas.
 
-Mostra saldo inicial do mês, entradas, saídas, saldo final, curva diária e movimento por conta. Usa a data dos movimentos bancários: a compra no cartão não movimenta caixa; o pagamento da fatura movimenta.
+É possível criar uma regra de descrição exata ao salvar a edição, para reaproveitar a classificação em importações futuras. A edição única fica indisponível enquanto o lançamento tiver rateio; edite as partes ou remova a divisão primeiro.
 
-Informe o saldo bancário anterior ao **primeiro lançamento do histórico carregado**, e não o saldo no início do mês selecionado. O sistema acumula os movimentos anteriores para obter a abertura do mês. Com filtro de membro, informe o saldo inicial correspondente ao recorte.
+## Dividir um lançamento entre categorias
 
-Lançamentos bancários com datas futuras são considerados projeções. Faturas ainda não pagas são acompanhadas na tela de cartões e não entram automaticamente como saídas realizadas no caixa. Transferências internas só se anulam no consolidado quando as duas pontas estiverem registradas. Ambos os relatórios permitem exportar CSV.
+No mesmo editor, escolha **Dividir lançamento**. Adicione ou remova linhas e informe categoria, subcategoria e valor de cada parte. Por exemplo, uma compra de R$ 100 pode conter R$ 35 em Saúde e R$ 65 em Alimentação.
 
-## Dados e atualização da planilha
+A soma precisa ser exatamente igual ao valor original. Combinações de categoria/subcategoria inválidas e valores zerados são bloqueados. O rateio é salvo separadamente: o banco e o cartão continuam com **uma única transação**, e a conciliação continua reconhecendo o valor total.
 
-O ZIP não contém dados financeiros nem credenciais reais. Não foi feita conexão com a planilha do usuário durante o desenvolvimento.
+A DRE, os gastos por categoria e o planejamento consideram as partes. O Fluxo de Caixa e o limite do cartão consideram o lançamento original. O extrato mostra as categorias das partes junto à operação. É possível remover a divisão e manter o original. Divida as compras; o pagamento da fatura deve permanecer único.
 
-Na primeira execução conectada, a rotina de migração existente adiciona:
+## De/Para inteligente
 
-- `cartao_fatura` e `mes_fatura` na aba Lancamentos;
-- `aliases` na aba Cartoes.
+Em **Mais → Regras automáticas**, edite ou adicione regras com:
 
-As colunas anteriores são preservadas, e vínculos novos são mantidos nas rotinas de salvar e editar lançamentos. Faça uma cópia da planilha antes de atualizar a instalação, pois a migração existente regrava os cabeçalhos e as linhas da aba para adequar o esquema.
+- expressão, categoria e subcategoria de destino;
+- correspondência por **Contém**, **Começa com**, **Exato** ou **Todas as palavras**;
+- prioridade numérica: números menores têm precedência;
+- filtros opcionais de conta, natureza, categoria e subcategoria de origem;
+- ativação ou desativação sem excluir a regra.
 
-## Verificação
+A comparação ignora acentos, caixa, pontuação e diferenças de espaços. Em uma mesma prioridade, escopos e expressões mais específicos têm precedência. Se duas regras equivalentes apontarem para destinos distintos, o conflito é sinalizado e a categoria é preservada.
+
+Use **Testar uma descrição** e **Conferir alterações sugeridas no histórico** antes de aplicar. Salve as regras editadas antes de usar **Aplicar regras salvas ao histórico**. Alterações manuais, vínculos de pagamento e rateios são preservados.
+
+O app também sugere regras quando pelo menos duas operações com a mesma descrição e conta recebem a mesma classificação manual. As sugestões só viram regras depois de adicionadas pelo usuário. Essa inteligência é explicável e executada localmente, sem envio dos extratos para um serviço de IA.
+
+## DRE e Fluxo de Caixa
+
+Em **Mais → DRE e Fluxo de Caixa**, selecione mês, ano e relatório.
+
+A DRE gerencial exibe receitas operacionais, despesas líquidas por categoria e resultado. Compras de cartão importadas nesta versão usam a competência do mês de vencimento da fatura, inclusive parcelas cuja data original é antiga. A data original continua no histórico. Lançamentos legados mantêm sua competência até serem conciliados novamente. Estornos reduzem despesas; pagamentos de fatura não duplicam a despesa. Resgates e transferências ficam fora do resultado operacional conforme a classificação.
+
+O Fluxo de Caixa usa as datas dos movimentos bancários. Compras no cartão entram no caixa quando a fatura é paga. Informe o saldo bancário anterior ao primeiro lançamento do histórico carregado; o app acumula as movimentações anteriores para calcular a abertura do mês. Datas futuras são projeções. Transferências entre contas só se anulam quando as duas pontas estiverem registradas. Os relatórios permitem exportar CSV.
+
+## Interface consolidada e Manage app
+
+A tela de Membros da família, os filtros por membro e a seleção de titular nos novos registros foram removidos. O histórico e os dados antigos de titular continuam preservados.
+
+O app usa a barra do Streamlit em modo mínimo e injeta a ocultação dos controles administrativos para perfis comuns. Essa é uma configuração visual do app. Elementos externos do portal de hospedagem, quando fora do documento do aplicativo, continuam dependendo da plataforma e das permissões da conta; o CSS do app não controla a página externa.
+
+## Verificação técnica
 
 ```powershell
-python -m unittest -v test_financeiro test_interface
+python -m unittest -v test_financeiro test_conciliacao test_interface
 python -m compileall -q .
 ```
 
-Os testes usam dados simulados e Google Sheets substituído por mocks: ciclos de fatura, virada de ano e fevereiro, agrupamento Itaú, limite compartilhado, parcelas futuras, estornos, pagamentos parciais e totais, vínculos, DRE, caixa, persistência das colunas novas, navegação, formulários e perfil somente leitura. A integração real com Google Sheets/Drive e o layout em dispositivos físicos precisam ser conferidos na instalação do usuário.
+Os testes cobrem ciclos de cartão, conciliação incremental, reimportação e ocorrências repetidas, parcelas futuras, limites oficiais, De/Para, conflitos, proteção de classificações manuais, validação e conservação de valores nos rateios, edição no extrato, fechamento do mês e acesso somente leitura.
 
-## Estrutura
-
-- `app.py`: telas existentes, navegação e integração das novas telas.
-- `financeiro.py`: ciclos, agrupamento, faturas, DRE e caixa.
-- `telas_financeiras.py`: formulários e relatórios responsivos.
-- `google_services.py`: persistência e migração no Google Sheets.
-- `parsers.py`: leitores e classificação de movimentos.
-- `assets/`: identidade visual e adaptações para celular.
-- `.streamlit/`: tema e exemplo de credenciais.
+Os testes com os três arquivos particulares são executados quando eles estão disponíveis em Downloads; em outras máquinas, são pulados. Os arquivos privados não são necessários para os demais testes. A integração real de Google Sheets/Drive e a exibição em aparelhos físicos precisam ser verificadas na instalação do usuário.
