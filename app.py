@@ -223,7 +223,21 @@ TOKENS_ESCURO = """
 
 @st.cache_data(show_spinner=False)
 def _ler_css(nome_arquivo: str) -> str:
-    texto = (ASSETS_DIR / nome_arquivo).read_text(encoding="utf-8")
+    """Carrega CSS de assets/ ou da raiz (compatibilidade com deploys antigos)."""
+    raiz_projeto = Path(__file__).resolve().parent
+    candidatos = (ASSETS_DIR / nome_arquivo, raiz_projeto / nome_arquivo)
+    caminho_css = next((caminho for caminho in candidatos if caminho.is_file()), None)
+
+    if caminho_css is None:
+        caminhos_verificados = ", ".join(str(caminho) for caminho in candidatos)
+        raise FileNotFoundError(
+            f"Arquivo CSS '{nome_arquivo}' não encontrado. "
+            f"Caminhos verificados: {caminhos_verificados}. "
+            "Verifique se os arquivos style.css e style_dark.css foram enviados "
+            "ao repositório junto com app.py."
+        )
+
+    texto = caminho_css.read_text(encoding="utf-8")
     return (
         texto.replace("@HBLOCK@", ':is([data-testid="stHorizontalBlock"], .stHorizontalBlock)')
         .replace("@COL@", ':is([data-testid="stColumn"], .stColumn)')
