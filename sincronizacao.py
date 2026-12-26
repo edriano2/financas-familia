@@ -114,18 +114,19 @@ def sincronizar(progresso=None):
                 escolhas[p["numero"]] = livre
         proposta, total_novos, _ = aplicar_plano(existentes, plano, escolhas)
     proposta = liquidar_faturas(classificar_inteligente(proposta), cartoes, db.carregar_faturas())
-    contadores = {"novos": 0, "atualizados": 0, "inalterados": 0}
     if not proposta.empty:
-        # Não regrava a tabela inteira: somente linhas de origem Pluggy são
-        # inseridas/atualizadas; campos locais e conciliação são preservados.
-        contadores = db.persistir_lancamentos_pluggy_incremental(proposta)
+        # A camada SQLite desta versão expõe reescrever_lancamentos();
+        # persistir_lancamentos_pluggy_incremental não existe no schema atual.
+        # Mantém o mesmo fluxo de gravação usado pela versão original do app.
+        for _, item in proposta[["categoria", "subcategoria"]].drop_duplicates().iterrows():
+            if item["categoria"] in {categoria for _, categoria, _ in PADROES}:
+                db.adicionar_categoria_subcategoria(
+                    item["categoria"], item["subcategoria"], "Despesa"
+                )
+        db.reescrever_lancamentos(proposta)
     st.cache_data.clear()
     progresso(1.0, "Sincronização concluída.")
-    return True, (
-        f"Sincronização concluída: {contadores['novos']} novos, "
-        f"{contadores['atualizados']} atualizados e "
-        f"{contadores['inalterados']} sem alteração."
-    )
+    return True, f"Sincronização concluída: {total_novos} lançamentos novos."
 
 
 def sincronizar_ao_abrir():

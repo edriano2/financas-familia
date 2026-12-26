@@ -1,0 +1,17 @@
+CORREÇÃO DA SINCRONIZAÇÃO PLUGGY — MEU FINANCEIRO V4
+
+Causa corrigida:
+A sincronizacao.py chamava db.persistir_lancamentos_pluggy_incremental(), mas
+essa função não existe na versão atual de sqlite_services.py. A camada SQLite
+existente oferece reescrever_lancamentos(), que já era usada pela versão
+original do aplicativo.
+
+Como aplicar:
+1. Faça backup do banco SQLite antes de qualquer atualização.
+2. Substitua somente sincronizacao.py no repositório GitHub pelo arquivo deste ZIP.
+3. Não substitua sqlite_services.py, não apague o banco e não altere os Secrets.
+4. Faça commit e aguarde o Streamlit Cloud reiniciar.
+5. Teste Mais > Contas e administração > Atualizar dados bancários.
+
+A correção remove a chamada inexistente e usa o método de gravação disponível.
+A sincronização real só poderá ser confirmada após executar no app conectado ao Pluggy.
