@@ -104,7 +104,7 @@ def _cadastrar_cartao_bb(contas):
     salvar_cartoes_tabela(pd.concat([cartoes, pd.DataFrame([novo])], ignore_index=True))
 
 
-def _buscar(cartao_itau, dias=90):
+def _buscar(cartao_itau, dias=90, progresso=None):
     client_id, refresh = _credenciais()
     if not client_id or not refresh:
         raise pluggy.PluggyErro("Pluggy ainda não conectado: o administrador conecta abaixo "
@@ -118,7 +118,7 @@ def _buscar(cartao_itau, dias=90):
         st.session_state["pluggy_feedback"] = ("O Pluggy trocou o refresh token: atualize "
                                               "os Secrets com a linha nova.")
     dados = pluggy.buscar_tudo(tokens["access_token"],
-                               date.today() - timedelta(days=dias), date.today())
+                               date.today() - timedelta(days=dias), date.today(), progresso=progresso)
     meta_definir("pluggy_ultima_busca", str(time.time()))
     meta_definir("pluggy_saldos", json.dumps(pluggy.resumir_saldos(dados)))
     _cadastrar_cartao_bb(dados["contas"])
@@ -142,8 +142,12 @@ def secao_pluggy(cartao_itau="", eh_admin=False, ocultar=False):
                  type="primary", width="stretch"):
         from sincronizacao import sincronizar
         try:
-            with st.spinner("Sincronizando BB e Itaú…"):
-                st.success(sincronizar()[1])
+            with st.container(border=True):
+                barra = st.progress(0, text="Preparando sincronização…")
+                def atualizar(fracao, etapa):
+                    barra.progress(max(0, min(100, int(fracao * 100))), text=etapa)
+                st.success(sincronizar(progresso=atualizar)[1])
+                barra.progress(100, text="Sincronização concluída.")
         except Exception as erro:
             st.error(str(erro))
     if eh_admin:

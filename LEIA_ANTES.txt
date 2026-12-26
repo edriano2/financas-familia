@@ -1,24 +1,15 @@
-ATUALIZAÇÃO DO MEU FINANCEIRO — PLUGGY
+ATUALIZAÇÃO — TERMÔMETRO DE PROGRESSO DA SINCRONIZAÇÃO PLUGGY
 
-Arquivos incluídos:
-- app.py
-- conciliacao.py
+Substitua estes 3 arquivos no repositório GitHub (branch main):
 - pluggy_client.py
-- pluggy_importacao.py
+- pluggy_ui.py
 - sincronizacao.py
-- sqlite_services.py
-- test_pluggy_sqlite.py
 
-COMO APLICAR
-1. Faça backup do repositório e do banco SQLite antes de atualizar.
-2. No GitHub, abra o repositório edriano2/financas-familia.
-3. Substitua cada arquivo pelo arquivo de mesmo nome deste pacote, mantendo todos na raiz.
-4. Faça um único commit com a mensagem: "Melhora sincronização Pluggy e persistência incremental".
-5. Reinicie o Streamlit e valide a conexão Pluggy.
+Depois faça commit e aguarde o Streamlit Cloud atualizar o app.
 
-IMPORTANTE
-- Não substitua nem publique secrets.toml, .streamlit/secrets.toml ou tokens.
-- O cliente MCP agora consulta o catálogo tools/list e procura a ferramenta de transações com filtro accountId/account_id. Se o Passport não expuser esse filtro no schema, a sincronização interrompe com erro explícito, em vez de importar dados possivelmente incompletos.
-- O primeiro teste test_pluggy_sqlite.py passou neste ambiente.
-- A suíte completa não pôde ser executada aqui porque o ambiente de validação não possui dependências do projeto como streamlit e ofxparse.
-- Após atualizar, confira o resultado de uma sincronização real e compare as transações por conta.
+O indicador mostra as etapas reais: conexão, quantidade de contas, conta/página consultada,
+lançamentos recebidos, investimentos e gravação no banco. A porcentagem é aproximada durante
+a paginação, pois o Pluggy não informa previamente quantas páginas existem.
+
+Importante: o termômetro não acelera a API; ele mostra onde a execução está aguardando.
+Se ficar parado, o texto identifica a conta e a página que não avançaram.

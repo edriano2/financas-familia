@@ -362,11 +362,14 @@ def _extrair_lista_transacoes(resposta):
     return [], None
 
 
-def buscar_tudo(access_token, de, ate, max_paginas=100):
-    """Busca saldos e todas as transações, paginadas individualmente por conta."""
+def buscar_tudo(access_token, de, ate, max_paginas=100, progresso=None):
+    """Busca saldos e transações; progresso recebe (fração, etapa)."""
+    progresso = progresso or (lambda fracao, etapa: None)
+    progresso(0.02, "Conectando ao Pluggy…")
     mcp = Mcp(access_token)
     mcp.conectar()
     saldos = mcp.ferramenta("get_balances").get("accounts") or []
+    progresso(0.10, f"Contas localizadas: {len(saldos)}. Preparando consulta…")
     contas_por_id = {a.get("id"): a for a in saldos if a.get("id")}
     ferramentas = _listar_ferramentas(mcp)
     ferramenta = _ferramenta_transacoes(ferramentas)
@@ -381,9 +384,14 @@ def buscar_tudo(access_token, de, ate, max_paginas=100):
     transacoes, ids_vistos = [], set()
     erros_contas = []
 
-    for conta_id in contas_por_id:
+    total_contas = max(len(contas_por_id), 1)
+    for indice_conta, conta_id in enumerate(contas_por_id, start=1):
         cursor = None
-        for pagina in range(max_paginas):
+        pagina = 0
+        concluida = False
+        while pagina < max_paginas:
+            fracao_base = 0.12 + 0.72 * ((indice_conta - 1) / total_contas)
+            progresso(min(0.84, fracao_base), f"Consultando conta {indice_conta}/{total_contas} — página {pagina + 1}…")
             args = _argumentos_transacoes(schema, conta_id, de, ate, cursor)
             resposta = mcp.ferramenta(nome_ferramenta, args)
             lote, proximo = _extrair_lista_transacoes(resposta)
@@ -399,10 +407,14 @@ def buscar_tudo(access_token, de, ate, max_paginas=100):
                     ids_vistos.add(chave)
                 tx.setdefault("accountId", conta_id)
                 transacoes.append(tx)
+            pagina += 1
+            progresso(min(0.84, fracao_base + 0.72 / total_contas * min(pagina / 10, 0.9)),
+                      f"Conta {indice_conta}/{total_contas}: {len(transacoes)} lançamentos recebidos — página {pagina}.")
             if not proximo:
+                concluida = True
                 break
             cursor = proximo
-        else:
+        if not concluida and pagina >= max_paginas:
             erros_contas.append(str(conta_id) + " (limite de páginas atingido)")
 
     if erros_contas:
@@ -410,6 +422,7 @@ def buscar_tudo(access_token, de, ate, max_paginas=100):
                          + ", ".join(erros_contas) +
                          ". Nenhum resultado parcial foi apresentado como sincronização completa.")
 
+    progresso(0.88, "Consultando investimentos…")
     investimentos = 0.0
     try:
         inv = mcp.ferramenta("get_investments")
@@ -418,6 +431,7 @@ def buscar_tudo(access_token, de, ate, max_paginas=100):
                                   for i in lista), 2)
     except PluggyErro:
         pass
+    progresso(0.96, f"Consulta concluída: {len(transacoes)} lançamentos recebidos. Preparando gravação…")
     return {"contas": saldos, "contas_por_id": contas_por_id,
             "transacoes": transacoes, "investimentos": investimentos,
             "buscado_em": time.time()}

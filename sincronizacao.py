@@ -87,14 +87,17 @@ def liquidar_faturas(df, cartoes, faturas=None):
     return df
 
 
-def sincronizar():
-    """Retorna (sucesso, mensagem)."""
+def sincronizar(progresso=None):
+    """Retorna (sucesso, mensagem), atualizando o termômetro quando fornecido."""
+    progresso = progresso or (lambda fracao, etapa: None)
+    progresso(0.01, "Iniciando sincronização…")
     from pluggy_ui import _buscar
     pacote = db.carregar_dados()
     existentes, regras, cartoes = pacote[0], pacote[3], pacote[5]
     configs = agrupar_cartoes(cartoes)
     itau = next((c for c in configs.get("cartao", []) if "bb" not in normalizar(c).split()), "")
-    novos = _buscar(itau, 90)
+    novos = _buscar(itau, 90, progresso=progresso)
+    progresso(0.97, "Classificando lançamentos e atualizando o banco local…")
     cartoes = db.carregar_dados()[5]  # a busca pode ter cadastrado o cartão BB
     total_novos = 0
     proposta = existentes
@@ -117,6 +120,7 @@ def sincronizar():
         # inseridas/atualizadas; campos locais e conciliação são preservados.
         contadores = db.persistir_lancamentos_pluggy_incremental(proposta)
     st.cache_data.clear()
+    progresso(1.0, "Sincronização concluída.")
     return True, (
         f"Sincronização concluída: {contadores['novos']} novos, "
         f"{contadores['atualizados']} atualizados e "
@@ -129,8 +133,11 @@ def sincronizar_ao_abrir():
     if st.session_state.get("sincronizou") or not all(_credenciais()):
         return
     try:
-        with st.spinner("Sincronizando os últimos 3 meses…"):
-            sucesso, mensagem = sincronizar()
+        barra = st.progress(0, text="Iniciando sincronização dos últimos 3 meses…")
+        def atualizar(fracao, etapa):
+            barra.progress(max(0, min(100, int(fracao * 100))), text=etapa)
+        sucesso, mensagem = sincronizar(progresso=atualizar)
+        barra.progress(100, text="Sincronização concluída.")
         if sucesso:
             st.session_state["sincronizou"] = True
             st.toast(mensagem)
