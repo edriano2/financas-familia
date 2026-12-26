@@ -39,7 +39,7 @@ def _conta(tx, contas_por_id, cartao_itau):
     info = contas_por_id.get(tx.get("accountId"), {}) or {}
     inst = str(info.get("institution") or "").lower()
     if str(info.get("type") or "").upper() == "CREDIT":
-        return cartao_itau or "Master Itaú", True
+        return ("Ourocard BB" if "brasil" in inst else cartao_itau or "Master Itaú"), True
     if "brasil" in inst:
         return "Conta Banco do Brasil", False
     return "Conta Itaú", False
@@ -82,6 +82,7 @@ def converter_transacoes(transacoes, contas_por_id, cartao_itau="",
         registros.append({
             "id_transacao": _hash(conta, tx_id),
             "data": data, "mes_ref": data[:7], "conta": conta, "titular": titular,
+            "categoria_pluggy": str(tx.get("category") or ""),
             "descricao": descricao, "valor": round(valor, 2), "tipo": tipo,
             "categoria": categoria, "subcategoria": subcategoria,
             "arquivo_origem": "Pluggy (BB/Itaú)", "origem_importacao": "Pluggy",

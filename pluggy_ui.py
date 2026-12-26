@@ -14,7 +14,8 @@ import streamlit as st
 
 import pluggy_client as pluggy
 from pluggy_importacao import converter_transacoes
-from sqlite_services import meta_definir, meta_obter
+import pandas as pd
+from sqlite_services import carregar_dados, meta_definir, meta_obter, salvar_cartoes_tabela
 
 CACHE_SEGUNDOS = 3600
 
@@ -85,6 +86,24 @@ def concluir_conexao():
     st.toast(st.session_state.get("pluggy_feedback", ""))
 
 
+def _cadastrar_cartao_bb(contas):
+    """Cria o cartão BB quando o Pluggy informa um crédito do Banco do Brasil."""
+    bb = next((a for a in contas if str(a.get("type")).upper() == "CREDIT"
+               and "brasil" in str(a.get("institution", "")).lower()), None)
+    cartoes = carregar_dados()[5]
+    if not bb or cartoes["cartao"].eq("Ourocard BB").any():
+        return
+    credito = bb.get("creditData") or {}
+    def dia(chave, padrao):
+        texto = str(credito.get(chave) or "")
+        return int(texto[8:10]) if len(texto) >= 10 else padrao
+    novo = dict(cartao="Ourocard BB", instituicao="Banco do Brasil", titular="Família / Casa",
+                limite_total=str(bb.get("creditLimit") or credito.get("creditLimit") or 0),
+                dia_fechamento=str(dia("balanceCloseDate", 1)),
+                dia_vencimento=str(dia("balanceDueDate", 10)), aliases="")
+    salvar_cartoes_tabela(pd.concat([cartoes, pd.DataFrame([novo])], ignore_index=True))
+
+
 def _buscar(cartao_itau, dias=90):
     client_id, refresh = _credenciais()
     if not client_id or not refresh:
@@ -102,6 +121,7 @@ def _buscar(cartao_itau, dias=90):
                                date.today() - timedelta(days=dias), date.today())
     meta_definir("pluggy_ultima_busca", str(time.time()))
     meta_definir("pluggy_saldos", json.dumps(pluggy.resumir_saldos(dados)))
+    _cadastrar_cartao_bb(dados["contas"])
     return converter_transacoes(dados["transacoes"], dados["contas_por_id"], cartao_itau)
 
 
@@ -118,22 +138,13 @@ def secao_pluggy(cartao_itau="", eh_admin=False, ocultar=False):
     if eh_admin and st.session_state.get("pluggy_linhas_secrets"):
         st.code(st.session_state["pluggy_linhas_secrets"], language="toml")
         st.caption("Cole em share.streamlit.io → Settings → Secrets. Não mande no chat.")
-    dias = st.selectbox("Período da busca", [30, 60, 90, 180], index=2,
-                        format_func=lambda d: f"Últimos {d} dias", key="pluggy_dias")
-    resultado = None
-    automatica = (eh_admin and _credenciais()[1] and
-                  not st.session_state.get("pluggy_auto_tentou") and
-                  (not ultima or time.time() - float(ultima) > CACHE_SEGUNDOS))
-    if automatica:
-        st.session_state["pluggy_auto_tentou"] = True
-    if st.button("Buscar movimentações no Pluggy", key="pluggy_buscar",
-                 type="primary", width="stretch") or automatica:
+    if st.button("Sincronizar agora (últimos 3 meses)", key="pluggy_buscar",
+                 type="primary", width="stretch"):
+        from sincronizacao import sincronizar
         try:
-            with st.spinner("Buscando BB/Itaú no Pluggy…"):
-                resultado = _buscar(cartao_itau, dias)
-            st.success(f"{len(resultado)} movimentações encontradas. "
-                       "Confira a prévia de conciliação abaixo antes de confirmar.")
-        except pluggy.PluggyErro as erro:
+            with st.spinner("Sincronizando BB e Itaú…"):
+                st.success(sincronizar()[1])
+        except Exception as erro:
             st.error(str(erro))
     if eh_admin:
         with st.expander("Conectar / reconectar o Pluggy (administrador)"):
@@ -156,4 +167,4 @@ def secao_pluggy(cartao_itau="", eh_admin=False, ocultar=False):
                                st.session_state["pluggy_link"], width="stretch")
                 st.caption("Depois da aprovação você volta ao app. Se o Pluggy pedir "
                            "aprovação do app, libere em passport.pluggy.ai/acessos.")
-    return resultado
+    return None

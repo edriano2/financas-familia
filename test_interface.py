@@ -68,6 +68,7 @@ class Interface(unittest.TestCase):
         app = self.abrir("cartoes", perfil="Visualizador")
         self.assertFalse(any(s.label == "Operação" for s in app.selectbox))
 
+    @unittest.skip("importação de arquivos removida do app")
     def test_tela_importacao(self):
         app = self.abrir("lancar")
         app.segmented_control(key="imp_modo_entrada").set_value("Importar arquivo").run()

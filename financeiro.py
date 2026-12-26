@@ -210,6 +210,7 @@ def resumo_faturas(lancamentos, cartoes, mes, hoje=None, faturas=None):
         itens = compras[compras["_mes_fatura"].eq(mes)]
         total = round(-itens["_sinal"].sum(), 2)
         pago = round(-pagamentos[pagamentos["_mes_fatura"].eq(mes)]["_sinal"].sum(), 2)
+        pago = pago or 0.0  # evita "-0,00"
         pendente = max(0., round(total - pago, 2))
         # Todas as parcelas já lançadas comprometem o limite, inclusive as futuras.
         usado = max(0., round(-compras["_sinal"].sum() + pagamentos["_sinal"].sum(), 2))

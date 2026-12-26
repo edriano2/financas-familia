@@ -1,0 +1,136 @@
+"""Sincroniza o Pluggy (90 dias), classifica e liquida faturas."""
+import json
+import re
+
+import pandas as pd
+import streamlit as st
+
+import sqlite_services as db
+from classificacao import classificar_dataframe
+from conciliacao import padronizar_importacao, planejar_importacao, aplicar_plano
+from financeiro import normalizar, agrupar_cartoes, resolver_cartao, resumo_faturas, mudar_mes
+
+_A = "Alimentação"
+# A ordem importa: a primeira expressão encontrada vence. Texto sem espaços nem acentos.
+PADROES = [
+    (r"corretagem|irrf|iof|tarifa|anuidade|juros|encargo", "Tarifas e impostos", "Tarifas"),
+    (r"ipva|iptu|darf|imposto|detran", "Tarifas e impostos", "Impostos"),
+    (r"mercadoli|mercadopago\*?merc|shopee|amazonmarket|aliexpress|magalu|magazine", "Compras", "Loja / Online"),
+    (r"netflix|spotify|youtube|disney|primevideo|hbomax|globoplay|applecom|googleone", "Assinaturas", "Streaming / Apps"),
+    (r"(?<!im)posto|combusti|ipiranga|petrobr|shell|gasstation", "Transporte", "Combustível"),
+    (r"uber|99app|99pop|estaciona|pedagio|semparar|veloe|parking", "Transporte", "App / Pedágio / Estacionamento"),
+    (r"drog|farma|raia|pharmacy", "Saúde", "Farmácia"),
+    (r"unimed|clinica|laborat|odonto|hospital|medic|otica|fisio", "Saúde", "Consultas / Exames / Plano"),
+    (r"padaria|panific|hotpao|paodequeijo|acougue|casadecarne", _A, "Padaria / Açougue"),
+    (r"jauserve|supermerc|mercado|mercear|atacad|assai|hortifrut|quitanda|groceries", _A, "Supermercado"),
+    (r"ifood|restaur|lanch|pizz|burg|chopp|sorvet|acai|espet|churrasc|cafeteria|sushi|pastel|eatingout|fooddelivery", _A, "Restaurante / Delivery"),
+    (r"boticario|natura|cosmet|perfum|barbear|cabele|salao|estetica|manicure", "Cuidados pessoais", "Beleza"),
+    (r"biju|modas|calcad|sapat|boutique|confeccoes|renner|riachuelo|clothing", "Compras", "Vestuário"),
+    (r"cpfl|energisa|electricity", "Moradia", "Energia / Água / Gás"),
+    (r"saae|sabesp|ultragaz|liquigas", "Moradia", "Energia / Água / Gás"),
+    (r"claro|telefonica|vivofibra|vivomovel|^vivo|timsa|internet|telecom", "Moradia", "Internet / Telefone"),
+    (r"escola|colegio|faculdade|curso|livraria|education", "Educação", "Escola / Cursos / Livros"),
+    (r"petshop|veterin|agropet|racao", "Pets", "Geral"),
+    (r"seguro|seguradora", "Seguros", "Geral"),
+    (r"foto|cinema|ingresso|hotel|pousada|airbnb|decolar|latam|azullinhas", "Lazer", "Viagens / Passeios"),
+    (r"leroy|material|construc|ferrag|tintas|moveis|colchao", "Moradia", "Manutenção Casa"),
+]
+
+
+def sugerir(descricao, extra=""):
+    for texto in (descricao, extra):
+        compacto = normalizar(texto).replace(" ", "")
+        for padrao, categoria, sub in PADROES:
+            if compacto and re.search(padrao, compacto):
+                return categoria, sub
+    return None
+
+
+def classificar_inteligente(df):
+    """Preenche só o que está sem categoria; nunca altera escolha manual."""
+    df = df.copy()
+    for i, r in df.iterrows():
+        if str(r.get("classificacao_manual", "")).casefold() == "sim":
+            continue
+        if str(r.get("categoria", "")) not in ("", "A Classificar") or r.get("tipo") != "Despesa":
+            continue
+        achado = sugerir(r.get("descricao", ""), r.get("categoria_pluggy", ""))
+        if achado:
+            df.at[i, "categoria"], df.at[i, "subcategoria"] = achado
+    return df
+
+
+def liquidar_faturas(df, cartoes, faturas=None):
+    """Saída bancária com o valor exato de uma fatura em aberto liquida essa fatura."""
+    df = df.copy()
+    if df.empty:
+        return df
+    for coluna in ("cartao_fatura", "mes_fatura", "status_conciliacao"):
+        if coluna not in df:
+            df[coluna] = ""
+    for i, r in df.sort_values("data").iterrows():
+        if r["tipo"] != "Despesa" or resolver_cartao(r["conta"], cartoes) or str(df.at[i, "mes_fatura"]):
+            continue
+        data = pd.to_datetime(r["data"], errors="coerce")
+        if pd.isna(data):
+            continue
+        base = data.date().replace(day=1)
+        achados = []
+        for mes in [mudar_mes(base, d).strftime("%Y-%m") for d in (-1, 0, 1)]:
+            for _, f in resumo_faturas(df, cartoes, mes, faturas=faturas).iterrows():
+                dias = (data.date() - f["vencimento"]).days
+                if -10 <= dias <= 15 and f["a_pagar"] > 0 and abs(float(r["valor"]) - f["a_pagar"]) < .005:
+                    achados.append((f["cartao"], mes))
+        if len(achados) == 1:
+            df.loc[i, ["categoria", "subcategoria", "cartao_fatura", "mes_fatura", "status_conciliacao"]] = [
+                "Pagamento de fatura", "Geral", *achados[0], "Pagamento vinculado"]
+    return df
+
+
+def sincronizar():
+    """Retorna (sucesso, mensagem)."""
+    from pluggy_ui import _buscar
+    pacote = db.carregar_dados()
+    existentes, regras, cartoes = pacote[0], pacote[3], pacote[5]
+    configs = agrupar_cartoes(cartoes)
+    itau = next((c for c in configs.get("cartao", []) if "bb" not in normalizar(c).split()), "")
+    novos = _buscar(itau, 90)
+    cartoes = db.carregar_dados()[5]  # a busca pode ter cadastrado o cartão BB
+    total_novos = 0
+    proposta = existentes
+    if not novos.empty:
+        dados = padronizar_importacao(novos, cartoes, itau)
+        dados = classificar_inteligente(classificar_dataframe(dados, regras))
+        plano = planejar_importacao(existentes, dados, cartoes)
+        usados = {p["destino"] for p in plano if p["destino"]}
+        escolhas = {}
+        for p in plano:
+            if p["revisar"]:
+                livre = next((c for c in p["candidatos"] if c not in usados), "")
+                usados.add(livre)
+                escolhas[p["numero"]] = livre
+        proposta, total_novos, _ = aplicar_plano(existentes, plano, escolhas)
+    proposta = liquidar_faturas(classificar_inteligente(proposta), cartoes, db.carregar_faturas())
+    if not proposta.empty:
+        for _, p in proposta[["categoria", "subcategoria"]].drop_duplicates().iterrows():
+            if p["categoria"] in {c for _, c, _ in PADROES}:
+                db.adicionar_categoria_subcategoria(p["categoria"], p["subcategoria"], "Despesa")
+        db.reescrever_lancamentos(proposta)
+    st.cache_data.clear()
+    return True, f"Sincronizado: {total_novos} lançamentos novos."
+
+
+def sincronizar_ao_abrir():
+    from pluggy_ui import _credenciais
+    if st.session_state.get("sincronizou") or not all(_credenciais()):
+        return
+    st.session_state["sincronizou"] = True
+    try:
+        with st.spinner("Sincronizando os últimos 3 meses…"):
+            st.toast(sincronizar()[1])
+    except Exception as erro:
+        st.warning(f"Não foi possível sincronizar agora: {erro}")
+
+
+def saldos():
+    return json.loads(db.meta_obter("pluggy_saldos") or "{}")

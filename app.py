@@ -46,7 +46,9 @@ from importacao_ui import tela_importacao
 from classificacao import aplicar_rateios
 from classificacao_ui import tela_depara, tela_editar_lancamento
 from recuperacao import admin_principal, tela_cadastro_admin, tela_recuperacao
-from pluggy_ui import concluir_conexao
+from pluggy_ui import concluir_conexao, secao_pluggy
+from sincronizacao import sincronizar_ao_abrir, saldos
+from bancos import logo_banco as _logo
 from sqlite_services import (
     adicionar_categoria_subcategoria,
     carregar_dados,
@@ -377,7 +379,7 @@ TITULOS_TELA = {
     "analises": "Análises",
     "mais": "Mais opções",
     "cartoes": "Cartões e faturas",
-    "relatorios": "DRE e Fluxo de Caixa",
+    "relatorios": "Relatórios",
     "metas": "Metas e planejamento",
     "categorias": "Categorias",
     "depara": "Regras automáticas",
@@ -1366,6 +1368,12 @@ def renderizar_inicio(
     qtd_pendentes = int((df_lanc["categoria"] == "A Classificar").sum()) if not df_lanc.empty else 0
     meta_total = float(df_orc["limite_mensal"].sum()) if not df_orc.empty else 0.0
 
+    _s = saldos()
+    for _col, (_banco, _chave) in zip(st.columns(2), (("Itaú", "itau_corrente"), ("Banco do Brasil", "bb_corrente"))):
+        with _col.container(border=True):
+            st.markdown(f'<div class="ff-banco-titulo"><img src="{_logo(_banco)}" alt="{_banco}"/><strong>{_banco}</strong></div>', unsafe_allow_html=True)
+            st.metric("Saldo em conta", formatar_brl(_s[_chave], ocultar_valores) if _chave in _s else "Sincronize")
+
     # 1. Cartão principal: o resultado do mês
     nao_operacional = float(resgates_mes) + float(transf_mes)
     rodape_hero = (
@@ -1519,7 +1527,7 @@ def renderizar_hub_mais(eh_admin: bool):
         st.markdown('<div class="hub-group">Acompanhamento financeiro</div>', unsafe_allow_html=True)
         st.button("Cartões e faturas", icon=":material/credit_card:", key="hub_btn_cartoes", width="stretch", on_click=_definir_tela, args=("cartoes",))
         st.button("DRE · Resultado e grupos de gastos", icon=":material/account_tree:", key="hub_relatorios", width="stretch", on_click=_abrir_relatorio, args=("DRE",))
-        st.button("Fluxo de Caixa · Entradas e saídas", icon=":material/stacked_line_chart:", key="hub_fluxo_caixa", width="stretch", on_click=_abrir_relatorio, args=("Fluxo de Caixa",))
+        st.button("Fluxo · Entradas e saídas", icon=":material/stacked_line_chart:", key="hub_fluxo_caixa", width="stretch", on_click=_abrir_relatorio, args=("Fluxo de Caixa",))
         st.button("Planejamento e orçamento", icon=":material/flag:", key="hub_btn_metas", width="stretch", on_click=_definir_tela, args=("metas",))
         st.markdown('<div class="hub-group">Classificação dos lançamentos</div>', unsafe_allow_html=True)
         st.button("Categorias e subcategorias", icon=":material/label:", key="hub_btn_cats", width="stretch", on_click=_definir_tela, args=("categorias",))
@@ -1531,7 +1539,6 @@ def renderizar_hub_mais(eh_admin: bool):
         st.markdown('<div class="hub-group">Preferências</div>', unsafe_allow_html=True)
         st.toggle("Modo escuro", value=st.session_state.get("modo_escuro_mobills", False), key="w_modo_escuro", on_change=_definir_flag, args=("modo_escuro_mobills", "w_modo_escuro"))
         st.toggle("Layout amplo (computador)", value=not st.session_state.get("layout_celular", True), key="w_layout_amplo", on_change=lambda: st.session_state.update({"layout_celular": not st.session_state.get("w_layout_amplo", False)}))
-        st.button("Atualizar dados da planilha", icon=":material/sync:", key="hub_btn_sync", width="stretch", on_click=_atualizar_dados)
         st.button("Sair da conta", icon=":material/logout:", key="hub_btn_sair", width="stretch", on_click=_sair)
 
 
@@ -1562,6 +1569,8 @@ injetar_estilo_mobills(
     layout_amplo=not st.session_state["layout_celular"],
 )
 
+st.markdown("""<style>.st-key-planejamento_ajustar_metas, .st-key-planejamento_ajustar_metas button {width:100%!important;max-width:100%!important;height:auto!important}
+.st-key-planejamento_ajustar_metas button * {white-space:nowrap!important}</style>""", unsafe_allow_html=True)
 if not verificar_acesso():
     st.stop()
 
@@ -1572,6 +1581,7 @@ eh_admin = str(perfil_usuario_logado).strip().casefold() in ("administrador", "a
 if eh_admin:
     concluir_conexao()  # retorno do Pluggy, em qualquer tela
 eh_dono = admin_principal() in ("", usuario_logado)
+sincronizar_ao_abrir()
 
 try:
     df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes, hora_sync = carregar_dados()
@@ -1772,7 +1782,7 @@ elif menu_ativo == "analises":
 elif menu_ativo == "lancar":
     modo_entrada = seletor_pilulas(
         "Modo",
-        ["Lançamento rápido", "Importar arquivo"],
+        ["Lançamento rápido", "Sincronização"],
         "Lançamento rápido",
         key="imp_modo_entrada",
     )
@@ -1866,7 +1876,7 @@ elif menu_ativo == "lancar":
                     st.rerun()
 
     else:
-        tela_importacao(df_lanc, df_cartoes, df_regras, ocultar_valores, eh_admin=eh_admin)
+        secao_pluggy(eh_admin=eh_admin)
 
 # ==============================================================================
 # TELA 3: EXTRATO (TIMELINE + LOGOTIPO DA INSTITUIÇÃO + EXCLUSÃO/EDIÇÃO)

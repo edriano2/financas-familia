@@ -4,7 +4,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from ptbr import moeda_br, numero_br, percentual_br, data_br, mes_br, tabela_br, entrada_moeda
-from financeiro import fluxo_caixa
+from financeiro import fluxo_caixa, preparar, hoje_local
 from detalhes_ui import detalhes_lancamentos
 from relatorios import detalhar_dre, serie_caixa, GRUPOS_GASTOS, grupo_sugerido
 
@@ -70,7 +70,8 @@ def tela_relatorios_profissional(lancamentos, cartoes, mes, ocultar=False):
     mapa = dict(zip(grupos_salvos["categoria"], grupos_salvos["grupo"]))
     if "tipo_relatorio" not in st.session_state:
         st.session_state["tipo_relatorio"] = "DRE"
-    modo = st.segmented_control("Relatório", ["DRE", "Fluxo de Caixa"], key="tipo_relatorio")
+    modo = st.segmented_control("Relatório", ["DRE", "Fluxo de Caixa"], key="tipo_relatorio",
+                                 format_func=lambda m: "Fluxo" if m == "Fluxo de Caixa" else m)
     st.caption(mes_br(mes, extenso=True))
     if modo != "Fluxo de Caixa":
         dados = detalhar_dre(lancamentos, cartoes, mes, rateios, mapa)
@@ -121,9 +122,17 @@ def tela_relatorios_profissional(lancamentos, cartoes, mes, ocultar=False):
         exportar = exportar.rename(columns={"Despesa líquida": "Valor (R$)"})
         nome = "DRE"
     else:
-        with st.expander("Ajustar saldo de abertura"):
+        from sincronizacao import saldos
+        conta = saldos()
+        if "itau_corrente" in conta:
+            # Parte do saldo real de hoje e desconta os movimentos: abertura = fim do mês anterior.
+            base = fluxo_caixa(lancamentos, cartoes, "2100-01", 0.)[0]
+            futuro = preparar(lancamentos, cartoes)
+            futuro = futuro[futuro["_cartao"].eq("") & (futuro["_data"].dt.date > hoje_local())]["_sinal"].sum()
+            inicial = conta.get("itau_corrente", 0) + conta.get("bb_corrente", 0) - (base - futuro)
+            st.caption("Saldo inicial = saldo final do mês anterior, calculado a partir do saldo atual das contas.")
+        else:
             inicial = entrada_moeda("Saldo bancário anterior ao primeiro lançamento (R$)", value=0., key="saldo_abertura_fc")
-            st.caption("Informe o saldo anterior ao primeiro lançamento do histórico. O app calcula a abertura do mês usando os movimentos anteriores.")
         if inicial is None:
             return
         abertura, movimentos, diario = fluxo_caixa(lancamentos, cartoes, mes, inicial)

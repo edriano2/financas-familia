@@ -191,6 +191,6 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
 
 def tela_relatorios(lancamentos, cartoes, ocultar=False):
     from relatorios_ui import tela_relatorios_profissional
-    st.subheader("DRE e Fluxo de Caixa")
+    st.subheader("Fluxo" if st.session_state.get("tipo_relatorio") == "Fluxo de Caixa" else "DRE")
     mes = selecionar_mes("relatorio_mes")
     tela_relatorios_profissional(lancamentos, cartoes, mes, ocultar)
