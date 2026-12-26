@@ -1522,6 +1522,22 @@ def renderizar_hub_mais(eh_admin: bool):
         st.markdown('<div class="hub-group">Acompanhamento financeiro</div>', unsafe_allow_html=True)
         if _perfil_pode_editar(st.session_state.get("perfil_usuario_logado", "")):
             st.button("Novo lançamento", icon=":material/add_circle:", key="hub_btn_lancar", width="stretch", on_click=_definir_tela, args=("lancar",))
+        if eh_admin:
+            if st.button("Atualizar dados bancários", icon=":material/sync:", key="hub_btn_atualizar_bancos", width="stretch"):
+                from sincronizacao import sincronizar
+                with st.container(border=True):
+                    barra_sync_mais = st.progress(0, text="Preparando atualização dos últimos 30 dias…")
+                    try:
+                        def _progresso_mais(fracao, etapa):
+                            barra_sync_mais.progress(max(0, min(100, int(fracao * 100))), text=etapa)
+                        _ok_sync, _msg_sync = sincronizar(progresso=_progresso_mais)
+                        if _ok_sync:
+                            st.success(_msg_sync)
+                            st.session_state["sincronizou"] = True
+                        else:
+                            st.warning(_msg_sync)
+                    except Exception as _erro_sync:
+                        st.error(f"Falha ao atualizar dados bancários: {_erro_sync}")
         st.button("Cartões e faturas", icon=":material/credit_card:", key="hub_btn_cartoes", width="stretch", on_click=_definir_tela, args=("cartoes",))
         st.button("DRE · Resultado e grupos de gastos", icon=":material/account_tree:", key="hub_relatorios", width="stretch", on_click=_abrir_relatorio, args=("DRE",))
         st.button("Fluxo · Entradas e saídas", icon=":material/stacked_line_chart:", key="hub_fluxo_caixa", width="stretch", on_click=_abrir_relatorio, args=("Fluxo de Caixa",))

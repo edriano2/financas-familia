@@ -104,7 +104,7 @@ def _cadastrar_cartao_bb(contas):
     salvar_cartoes_tabela(pd.concat([cartoes, pd.DataFrame([novo])], ignore_index=True))
 
 
-def _buscar(cartao_itau, dias=90, progresso=None):
+def _buscar(cartao_itau, dias=30, progresso=None):
     client_id, refresh = _credenciais()
     if not client_id or not refresh:
         raise pluggy.PluggyErro("Pluggy ainda não conectado: o administrador conecta abaixo "
@@ -138,7 +138,7 @@ def secao_pluggy(cartao_itau="", eh_admin=False, ocultar=False):
     if eh_admin and st.session_state.get("pluggy_linhas_secrets"):
         st.code(st.session_state["pluggy_linhas_secrets"], language="toml")
         st.caption("Cole em share.streamlit.io → Settings → Secrets. Não mande no chat.")
-    if st.button("Sincronizar agora (últimos 3 meses)", key="pluggy_buscar",
+    if st.button("Sincronizar agora (últimos 30 dias)", key="pluggy_buscar",
                  type="primary", width="stretch"):
         from sincronizacao import sincronizar
         try:

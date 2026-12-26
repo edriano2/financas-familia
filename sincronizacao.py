@@ -1,4 +1,4 @@
-"""Sincroniza o Pluggy (90 dias), classifica e liquida faturas."""
+"""Sincroniza o Pluggy (últimos 30 dias), classifica e liquida faturas."""
 import json
 import re
 
@@ -96,7 +96,7 @@ def sincronizar(progresso=None):
     existentes, regras, cartoes = pacote[0], pacote[3], pacote[5]
     configs = agrupar_cartoes(cartoes)
     itau = next((c for c in configs.get("cartao", []) if "bb" not in normalizar(c).split()), "")
-    novos = _buscar(itau, 90, progresso=progresso)
+    novos = _buscar(itau, 30, progresso=progresso)
     progresso(0.97, "Classificando lançamentos e atualizando o banco local…")
     cartoes = db.carregar_dados()[5]  # a busca pode ter cadastrado o cartão BB
     total_novos = 0
@@ -132,7 +132,7 @@ def sincronizar_ao_abrir():
     from pluggy_ui import _credenciais
     if st.session_state.get("sincronizou") or not all(_credenciais()):
         return
-    barra = st.progress(0, text="Iniciando sincronização dos últimos 3 meses…")
+    barra = st.progress(0, text="Iniciando sincronização dos últimos 30 dias…")
     try:
         def atualizar(fracao, etapa):
             barra.progress(max(0, min(100, int(fracao * 100))), text=etapa)

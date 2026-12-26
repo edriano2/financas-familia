@@ -1,0 +1,28 @@
+ATUALIZACAO DO MEU FINANCEIRO — 30 DIAS E MENU MAIS
+
+Arquivos para substituir na branch main do GitHub:
+- app.py
+- sincronizacao.py
+- pluggy_ui.py
+
+O QUE MUDA
+1. Primeira sincronizacao e atualizacoes seguintes consultam os ultimos 30 dias.
+2. Lancamentos anteriores ja gravados no SQLite nao sao apagados por esta alteracao.
+3. Em Mais, ficam duas opcoes separadas: Novo lancamento e Atualizar dados bancarios.
+4. A atualizacao manual exibe o progresso e mensagens de erro.
+5. A sincronizacao automatica apos o login permanece ativa.
+
+BANCO DE DADOS
+- Mantem SQLite. Nao migrar para Supabase/PostgreSQL.
+- Nao substituir sqlite_services.py nem apagar a pasta/arquivo do banco.
+- Fazer backup do banco SQLite antes de qualquer implantacao.
+- Esta alteracao nao resolve, por si so, a persistencia do disco efemero do Streamlit Cloud.
+
+IMPLANTACAO
+1. Baixe e extraia o ZIP.
+2. Substitua somente os tres arquivos listados acima no GitHub.
+3. Faca commit na branch main.
+4. Aguarde o Streamlit Cloud reiniciar.
+5. Entre no app, confirme que a sincronizacao automatica consulta 30 dias e teste Mais > Atualizar dados bancarios.
+
+Nao altere os Secrets nem compartilhe tokens/senhas.
