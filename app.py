@@ -365,9 +365,9 @@ def obter_saudacao_horario() -> str:
 
 TELAS_VALIDAS = {
     "inicio", "extrato", "lancar", "analises", "mais",
-    "cartoes", "metas", "categorias", "depara", "conta", "relatorios", "usuarios",
+    "cartoes", "metas", "categorias", "depara", "conta", "pluggy", "relatorios", "usuarios",
 }
-TELAS_DO_MENU_MAIS = {"lancar", "cartoes", "metas", "categorias", "depara", "conta", "relatorios", "usuarios"}
+TELAS_DO_MENU_MAIS = {"lancar", "cartoes", "metas", "categorias", "depara", "conta", "pluggy", "relatorios", "usuarios"}
 TITULOS_TELA = {
     "inicio": "Resumo do mês",
     "extrato": "Extrato",
@@ -380,6 +380,7 @@ TITULOS_TELA = {
     "categorias": "Categorias",
     "depara": "Regras automáticas",
     "conta": "Minha conta e senha",
+    "pluggy": "Conexão bancária · Pluggy",
     "usuarios": "Usuários cadastrados e acessos",
 }
 
@@ -1522,7 +1523,16 @@ def renderizar_hub_mais(eh_admin: bool):
         st.markdown('<div class="hub-group">Acompanhamento financeiro</div>', unsafe_allow_html=True)
         if _perfil_pode_editar(st.session_state.get("perfil_usuario_logado", "")):
             st.button("Novo lançamento", icon=":material/add_circle:", key="hub_btn_lancar", width="stretch", on_click=_definir_tela, args=("lancar",))
+        st.button("Cartões e faturas", icon=":material/credit_card:", key="hub_btn_cartoes", width="stretch", on_click=_definir_tela, args=("cartoes",))
+        st.button("DRE · Resultado e grupos de gastos", icon=":material/account_tree:", key="hub_relatorios", width="stretch", on_click=_abrir_relatorio, args=("DRE",))
+        st.button("Fluxo · Entradas e saídas", icon=":material/stacked_line_chart:", key="hub_fluxo_caixa", width="stretch", on_click=_abrir_relatorio, args=("Fluxo de Caixa",))
+        st.button("Planejamento e orçamento", icon=":material/flag:", key="hub_btn_metas", width="stretch", on_click=_definir_tela, args=("metas",))
+        st.markdown('<div class="hub-group">Classificação dos lançamentos</div>', unsafe_allow_html=True)
+        st.button("Categorias e subcategorias", icon=":material/label:", key="hub_btn_cats", width="stretch", on_click=_definir_tela, args=("categorias",))
+        st.button("Regras automáticas · De/Para", icon=":material/rule:", key="hub_btn_depara", width="stretch", on_click=_definir_tela, args=("depara",))
+        st.markdown('<div class="hub-group">Contas e administração</div>', unsafe_allow_html=True)
         if eh_admin:
+            st.button("Acessar Pluggy · conectar banco", icon=":material/account_balance:", key="hub_btn_pluggy", width="stretch", on_click=_definir_tela, args=("pluggy",))
             if st.button("Atualizar dados bancários", icon=":material/sync:", key="hub_btn_atualizar_bancos", width="stretch"):
                 from sincronizacao import sincronizar
                 with st.container(border=True):
@@ -1538,15 +1548,6 @@ def renderizar_hub_mais(eh_admin: bool):
                             st.warning(_msg_sync)
                     except Exception as _erro_sync:
                         st.error(f"Falha ao atualizar dados bancários: {_erro_sync}")
-        st.button("Cartões e faturas", icon=":material/credit_card:", key="hub_btn_cartoes", width="stretch", on_click=_definir_tela, args=("cartoes",))
-        st.button("DRE · Resultado e grupos de gastos", icon=":material/account_tree:", key="hub_relatorios", width="stretch", on_click=_abrir_relatorio, args=("DRE",))
-        st.button("Fluxo · Entradas e saídas", icon=":material/stacked_line_chart:", key="hub_fluxo_caixa", width="stretch", on_click=_abrir_relatorio, args=("Fluxo de Caixa",))
-        st.button("Planejamento e orçamento", icon=":material/flag:", key="hub_btn_metas", width="stretch", on_click=_definir_tela, args=("metas",))
-        st.markdown('<div class="hub-group">Classificação dos lançamentos</div>', unsafe_allow_html=True)
-        st.button("Categorias e subcategorias", icon=":material/label:", key="hub_btn_cats", width="stretch", on_click=_definir_tela, args=("categorias",))
-        st.button("Regras automáticas · De/Para", icon=":material/rule:", key="hub_btn_depara", width="stretch", on_click=_definir_tela, args=("depara",))
-        st.markdown('<div class="hub-group">Conta e administração</div>', unsafe_allow_html=True)
-        if eh_admin:
             st.button("Usuários cadastrados e acessos", icon=":material/manage_accounts:", key="hub_btn_usuarios", width="stretch", on_click=_definir_tela, args=("usuarios",))
         st.button("Minha conta e senha", icon=":material/lock:", key="hub_btn_conta", width="stretch", on_click=_definir_tela, args=("conta",))
         st.markdown('<div class="hub-group">Preferências</div>', unsafe_allow_html=True)
@@ -1883,8 +1884,6 @@ elif menu_ativo == "lancar":
                     st.session_state["feedback_operacao"] = "Lançamento salvo com sucesso!"
                     st.rerun()
 
-    secao_pluggy(eh_admin=eh_admin)
-
 # ==============================================================================
 # TELA 3: EXTRATO (TIMELINE + LOGOTIPO DA INSTITUIÇÃO + EXCLUSÃO/EDIÇÃO)
 # ==============================================================================
@@ -2002,6 +2001,12 @@ elif menu_ativo == "depara":
 
 elif menu_ativo == "conta":
     renderizar_secao_alterar_propria_senha(usuario_logado)
+
+elif menu_ativo == "pluggy":
+    if not (eh_admin and eh_dono):
+        st.warning("A conexão bancária está disponível apenas para o administrador principal.")
+    else:
+        secao_pluggy(eh_admin=True)
 
 elif menu_ativo == "usuarios":
     eh_admin = eh_admin and eh_dono  # só o dono cria e altera contas
