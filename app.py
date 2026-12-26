@@ -13,7 +13,7 @@ import streamlit as st
 # Uma atualização parcial deve mostrar a correção necessária, sem traceback oculto.
 import importlib as _importlib
 
-_CONTRATOS_INSTALACAO = {'financeiro': ('hoje_local', 'preparar', 'resolver_cartao', 'nome_agrupado', 'ajustar_competencias', 'saudacao_local', 'grupo_conta', 'filtrar_conta', 'ultimos_gastos', 'agrupar_cartoes'), 'bancos': ('logo_banco',), 'detalhes_ui': ('detalhes_lancamentos', 'detalhes_gastos'), 'ptbr': ('entrada_moeda', 'mes_br', 'data_br'), 'extrato_ui': ('renderizar_extrato',), 'telas_financeiras': ('cards_faturas', 'tela_faturas', 'tela_relatorios', 'selecionar_mes'), 'importacao_ui': ('tela_importacao',), 'classificacao': ('aplicar_rateios',), 'classificacao_ui': ('tela_depara', 'tela_editar_lancamento'), 'sqlite_services': ('adicionar_categoria_subcategoria', 'carregar_dados', 'carregar_faturas', 'carregar_rateios', 'carregar_grupos_gastos', 'carregar_usuarios', 'gerar_hash_senha', 'inferir_instituicao_por_nome', 'salvar_cartoes_tabela', 'salvar_categorias_tabela', 'salvar_lancamentos', 'salvar_orcamento_tabela', 'salvar_usuarios_tabela'), 'parsers': ('gerar_hash_transacao', 'classificar_natureza_fluxo'), 'relatorios': ('detalhar_dre', 'serie_caixa'), 'relatorios_ui': ('tela_relatorios_profissional',)}
+_CONTRATOS_INSTALACAO = {'financeiro': ('hoje_local', 'preparar', 'resolver_cartao', 'nome_agrupado', 'ajustar_competencias', 'saudacao_local', 'grupo_conta', 'filtrar_conta', 'ultimos_gastos', 'agrupar_cartoes'), 'bancos': ('logo_banco',), 'detalhes_ui': ('detalhes_lancamentos', 'detalhes_gastos'), 'ptbr': ('entrada_moeda', 'mes_br', 'data_br'), 'extrato_ui': ('renderizar_extrato',), 'telas_financeiras': ('cards_faturas', 'tela_faturas', 'tela_relatorios', 'selecionar_mes'), 'classificacao': ('aplicar_rateios',), 'classificacao_ui': ('tela_depara', 'tela_editar_lancamento'), 'sqlite_services': ('adicionar_categoria_subcategoria', 'carregar_dados', 'carregar_faturas', 'carregar_rateios', 'carregar_grupos_gastos', 'carregar_usuarios', 'gerar_hash_senha', 'inferir_instituicao_por_nome', 'salvar_cartoes_tabela', 'salvar_categorias_tabela', 'salvar_lancamentos', 'salvar_orcamento_tabela', 'salvar_usuarios_tabela'), 'parsers': ('gerar_hash_transacao', 'classificar_natureza_fluxo'), 'relatorios': ('detalhar_dre', 'serie_caixa'), 'relatorios_ui': ('tela_relatorios_profissional',)}
 _erros_instalacao = []
 for _nome_modulo, _funcoes_exigidas in _CONTRATOS_INSTALACAO.items():
     try:
@@ -42,7 +42,6 @@ from detalhes_ui import detalhes_lancamentos, detalhes_gastos
 from ptbr import entrada_moeda, mes_br, data_br
 from extrato_ui import renderizar_extrato
 from telas_financeiras import cards_faturas, tela_faturas, tela_relatorios
-from importacao_ui import tela_importacao
 from classificacao import aplicar_rateios
 from classificacao_ui import tela_depara, tela_editar_lancamento
 from recuperacao import admin_principal, tela_cadastro_admin, tela_recuperacao
@@ -1780,12 +1779,7 @@ elif menu_ativo == "analises":
 # TELA 2: NOVO LANÇAMENTO RÁPIDO OU IMPORTAR ARQUIVO
 # ==============================================================================
 elif menu_ativo == "lancar":
-    modo_entrada = seletor_pilulas(
-        "Modo",
-        ["Lançamento rápido", "Sincronização"],
-        "Lançamento rápido",
-        key="imp_modo_entrada",
-    )
+    modo_entrada = "Lançamento rápido"
 
     with st.expander("➕ Cadastrar Nova Categoria ou Subcategoria rápida"):
         nc1, nc2, nc3 = st.columns([1.3, 1.3, 1])
@@ -1875,8 +1869,7 @@ elif menu_ativo == "lancar":
                     st.session_state["feedback_operacao"] = "Lançamento salvo com sucesso!"
                     st.rerun()
 
-    else:
-        secao_pluggy(eh_admin=eh_admin)
+    secao_pluggy(eh_admin=eh_admin)
 
 # ==============================================================================
 # TELA 3: EXTRATO (TIMELINE + LOGOTIPO DA INSTITUIÇÃO + EXCLUSÃO/EDIÇÃO)

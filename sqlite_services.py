@@ -25,7 +25,8 @@ try:  # constantes do projeto; fallback mantém o módulo testável isolado
 except Exception:  # pragma: no cover
     EXTRAS = ["origem_importacao", "chave_origem", "conta_origem", "conta_bancaria_id",
               "parcela_atual", "parcelas_total", "status_conciliacao", "base_limite",
-              "classificacao_manual", "regra_aplicada", "regra_status", "ids_importacao"]
+              "classificacao_manual", "regra_aplicada", "regra_status", "ids_importacao",
+              "categoria_pluggy"]
     FATURA_COLUNAS = ["cartao", "mes_fatura", "fechamento", "vencimento", "total_fatura",
                       "limite_total", "limite_utilizado", "total_futuro", "status",
                       "arquivo_origem", "hash_arquivo", "mes_competencia"]
@@ -369,6 +370,71 @@ def salvar_lancamentos(novos_df):
 
 def reescrever_lancamentos(df_atualizado):
     _substituir("Lancamentos", df_atualizado)
+
+
+def persistir_lancamentos_pluggy_incremental(df):
+    """Insere/atualiza somente lançamentos Pluggy, preservando campos locais.
+
+    A chave primária lógica é id_transacao. Campos de classificação manual,
+    titular, observações, rateios e conciliação existentes nunca são apagados
+    por uma atualização vinda do banco.
+    """
+    if df is None or df.empty:
+        return {"novos": 0, "atualizados": 0, "inalterados": 0}
+    colunas = TABELAS["Lancamentos"]
+    dados = df.copy().fillna("")
+    for c in colunas:
+        if c not in dados:
+            dados[c] = ""
+    dados = dados[dados["origem_importacao"].astype(str).str.casefold().eq("pluggy")]
+    if dados.empty:
+        return {"novos": 0, "atualizados": 0, "inalterados": 0}
+
+    campos_fonte = [
+        "data", "mes_ref", "conta", "descricao", "valor", "tipo",
+        "arquivo_origem", "origem_importacao", "chave_origem", "conta_origem",
+        "categoria_pluggy", "parcela_atual", "parcelas_total",
+    ]
+    contadores = {"novos": 0, "atualizados": 0, "inalterados": 0}
+    con = _conectar()
+    try:
+        _criar_tabelas(con)
+        with con:
+            for _, linha in dados.iterrows():
+                registro = {c: str(linha.get(c, "") if linha.get(c) is not None else "") for c in colunas}
+                ident = registro["id_transacao"]
+                if not ident:
+                    continue
+                atual = con.execute(
+                    'SELECT * FROM "Lancamentos" WHERE "id_transacao"=? LIMIT 1', (ident,)
+                ).fetchone()
+                if atual is None:
+                    _inserir(con, "Lancamentos", [[registro[c] for c in colunas]])
+                    contadores["novos"] += 1
+                    continue
+                atual = dict(zip(colunas, atual))
+                alteracoes = {c: registro[c] for c in campos_fonte if atual.get(c, "") != registro[c]}
+                # Atualização automática só pode classificar se o usuário ainda não classificou.
+                categoria_manual = str(atual.get("classificacao_manual", "")).casefold() == "sim"
+                categoria_atual = str(atual.get("categoria", "")).strip()
+                if not categoria_manual and categoria_atual in ("", "A Classificar"):
+                    for c in ("categoria", "subcategoria", "regra_aplicada", "regra_status"):
+                        if atual.get(c, "") != registro.get(c, ""):
+                            alteracoes[c] = registro.get(c, "")
+                # Preserva vínculo de fatura, conciliação, titular e campos locais.
+                if alteracoes:
+                    set_sql = ", ".join(f'"{c}"=?' for c in alteracoes)
+                    con.execute(
+                        f'UPDATE "Lancamentos" SET {set_sql} WHERE "id_transacao"=?',
+                        [*alteracoes.values(), ident],
+                    )
+                    contadores["atualizados"] += 1
+                else:
+                    contadores["inalterados"] += 1
+    finally:
+        con.close()
+    _limpar_cache()
+    return contadores
 
 
 def carregar_faturas():

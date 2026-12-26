@@ -11,7 +11,8 @@ from financeiro import normalizar, mudar_mes, mes_da_compra, agrupar_cartoes, re
 
 EXTRAS = ["origem_importacao", "chave_origem", "conta_origem", "conta_bancaria_id",
           "parcela_atual", "parcelas_total", "status_conciliacao", "base_limite",
-          "classificacao_manual", "regra_aplicada", "regra_status", "ids_importacao"]
+          "classificacao_manual", "regra_aplicada", "regra_status", "ids_importacao",
+          "categoria_pluggy"]
 FATURA_COLUNAS = ["cartao", "mes_fatura", "fechamento", "vencimento", "total_fatura",
                   "limite_total", "limite_utilizado", "total_futuro", "status", "arquivo_origem", "hash_arquivo", "mes_competencia"]
 

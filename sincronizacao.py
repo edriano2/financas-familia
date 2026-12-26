@@ -17,9 +17,9 @@ PADROES = [
     (r"ipva|iptu|darf|imposto|detran", "Tarifas e impostos", "Impostos"),
     (r"mercadoli|mercadopago\*?merc|shopee|amazonmarket|aliexpress|magalu|magazine", "Compras", "Loja / Online"),
     (r"netflix|spotify|youtube|disney|primevideo|hbomax|globoplay|applecom|googleone", "Assinaturas", "Streaming / Apps"),
-    (r"(?<!im)posto|combusti|ipiranga|petrobr|shell|gasstation", "Transporte", "Combustível"),
+    (r"autoposto|postodecombustiveis|postodecombustivel|(?<!im)posto|combusti|ipiranga|petrobr|shell|gasstation|alecombustiveis", "Transporte", "Combustível"),
     (r"uber|99app|99pop|estaciona|pedagio|semparar|veloe|parking", "Transporte", "App / Pedágio / Estacionamento"),
-    (r"drog|farma|raia|pharmacy", "Saúde", "Farmácia"),
+    (r"drogaria|drogasil|drogal|drogaraia|farma|raia|paguemenos|pharmacy", "Saúde", "Farmácia"),
     (r"unimed|clinica|laborat|odonto|hospital|medic|otica|fisio", "Saúde", "Consultas / Exames / Plano"),
     (r"padaria|panific|hotpao|paodequeijo|acougue|casadecarne", _A, "Padaria / Açougue"),
     (r"jauserve|supermerc|mercado|mercear|atacad|assai|hortifrut|quitanda|groceries", _A, "Supermercado"),
@@ -111,24 +111,31 @@ def sincronizar():
                 escolhas[p["numero"]] = livre
         proposta, total_novos, _ = aplicar_plano(existentes, plano, escolhas)
     proposta = liquidar_faturas(classificar_inteligente(proposta), cartoes, db.carregar_faturas())
+    contadores = {"novos": 0, "atualizados": 0, "inalterados": 0}
     if not proposta.empty:
-        for _, p in proposta[["categoria", "subcategoria"]].drop_duplicates().iterrows():
-            if p["categoria"] in {c for _, c, _ in PADROES}:
-                db.adicionar_categoria_subcategoria(p["categoria"], p["subcategoria"], "Despesa")
-        db.reescrever_lancamentos(proposta)
+        # Não regrava a tabela inteira: somente linhas de origem Pluggy são
+        # inseridas/atualizadas; campos locais e conciliação são preservados.
+        contadores = db.persistir_lancamentos_pluggy_incremental(proposta)
     st.cache_data.clear()
-    return True, f"Sincronizado: {total_novos} lançamentos novos."
+    return True, (
+        f"Sincronização concluída: {contadores['novos']} novos, "
+        f"{contadores['atualizados']} atualizados e "
+        f"{contadores['inalterados']} sem alteração."
+    )
 
 
 def sincronizar_ao_abrir():
     from pluggy_ui import _credenciais
     if st.session_state.get("sincronizou") or not all(_credenciais()):
         return
-    st.session_state["sincronizou"] = True
     try:
         with st.spinner("Sincronizando os últimos 3 meses…"):
-            st.toast(sincronizar()[1])
+            sucesso, mensagem = sincronizar()
+        if sucesso:
+            st.session_state["sincronizou"] = True
+            st.toast(mensagem)
     except Exception as erro:
+        # Não marcar como concluída: o usuário poderá tentar novamente.
         st.warning(f"Não foi possível sincronizar agora: {erro}")
 
 

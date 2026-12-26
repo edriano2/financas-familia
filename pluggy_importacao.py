@@ -58,7 +58,18 @@ def converter_transacoes(transacoes, contas_por_id, cartao_itau="",
             continue
         conta, eh_cartao = _conta(tx, contas_por_id, cartao_itau)
         tipo_tx = str(tx.get("type") or "").upper()
-        texto = f"{descricao} {tx.get('category') or ''}".lower()
+        merchant = tx.get("merchant") or {}
+        if not isinstance(merchant, dict):
+            merchant = {}
+        merchant_nome = " ".join(
+            str(merchant.get(k) or "").strip()
+            for k in ("name", "businessName", "business_name", "nameRaw")
+            if str(merchant.get(k) or "").strip()
+        )
+        categoria_origem = " ".join(
+            str(v).strip() for v in (tx.get("category"), merchant_nome) if str(v or "").strip()
+        )
+        texto = f"{descricao} {categoria_origem}".lower()
         categoria, subcategoria, manual = "A Classificar", "Geral", ""
         if eh_cartao:
             if tipo_tx == "CREDIT" or float(tx.get("amount") or 0) < 0:
@@ -82,7 +93,7 @@ def converter_transacoes(transacoes, contas_por_id, cartao_itau="",
         registros.append({
             "id_transacao": _hash(conta, tx_id),
             "data": data, "mes_ref": data[:7], "conta": conta, "titular": titular,
-            "categoria_pluggy": str(tx.get("category") or ""),
+            "categoria_pluggy": categoria_origem,
             "descricao": descricao, "valor": round(valor, 2), "tipo": tipo,
             "categoria": categoria, "subcategoria": subcategoria,
             "arquivo_origem": "Pluggy (BB/Itaú)", "origem_importacao": "Pluggy",
