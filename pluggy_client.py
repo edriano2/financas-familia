@@ -294,14 +294,24 @@ def conta_da_tx(tx, contas_por_id):
     return "Itaú"
 
 
-def buscar_tudo(access_token, de, ate, max_paginas=12):
-    """Busca saldos, cartão, investimentos e transações do período."""
+def buscar_tudo(access_token, de, ate, max_paginas=12, progresso=None):
+    """Busca saldos, cartão, investimentos e transações do período.
+
+    ``progresso`` é opcional e recebe (fração entre 0 e 1, etapa),
+    permitindo que a interface acompanhe a consulta sem afetar clientes
+    que chamam esta função sem callback.
+    """
+    progresso = progresso or (lambda fracao, etapa: None)
+    progresso(0.05, "Conectando ao Pluggy…")
     mcp = Mcp(access_token)
     mcp.conectar()
+    progresso(0.15, "Consultando saldos das contas…")
     saldos = mcp.ferramenta("get_balances").get("accounts") or []
     contas_por_id = {a.get("id"): a for a in saldos}
     transacoes, cursor = [], None
-    for _ in range(max_paginas):
+    for pagina in range(max_paginas):
+        progresso(0.20 + 0.65 * (pagina / max_paginas),
+                  f"Buscando lançamentos no banco ({pagina + 1}/{max_paginas})…")
         args = {"from": str(de), "to": str(ate), "pageSize": 100}
         if cursor:
             args["cursor"] = cursor
@@ -310,6 +320,7 @@ def buscar_tudo(access_token, de, ate, max_paginas=12):
         cursor = r.get("nextCursor")
         if not cursor:
             break
+    progresso(0.90, "Consultando investimentos…")
     investimentos = 0.0
     try:
         inv = mcp.ferramenta("get_investments")
@@ -318,6 +329,7 @@ def buscar_tudo(access_token, de, ate, max_paginas=12):
                                   for i in lista), 2)
     except PluggyErro:
         pass
+    progresso(0.95, "Finalizando consulta bancária…")
     return {"contas": saldos, "contas_por_id": contas_por_id,
             "transacoes": transacoes, "investimentos": investimentos,
             "buscado_em": time.time()}

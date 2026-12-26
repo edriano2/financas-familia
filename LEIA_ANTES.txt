@@ -1,15 +1,21 @@
-ATUALIZAÇÃO — ORGANIZAÇÃO DA SINCRONIZAÇÃO E MENU
+CORREÇÃO DA SINCRONIZAÇÃO PLUGGY — VERSÃO 4
 
-Substitua estes 3 arquivos no repositório GitHub (branch main):
-- app.py
-- sincronizacao.py
-- pluggy_ui.py (mantido no pacote para ficar junto da versão do termômetro atual)
+Erro corrigido:
+buscar_tudo() got an unexpected keyword argument 'progresso'
 
-O que foi ajustado:
-1. Removido o termômetro flutuante fixo que ficava sobreposto à barra de progresso.
-2. Mantido somente um indicador de progresso durante a sincronização automática ao abrir o app.
-3. Removida a opção “Lançar” da navegação inferior.
-4. “Novo lançamento” agora aparece dentro do menu “Mais”, para usuários com permissão de edição.
-5. A sincronização manual do Pluggy continua disponível na seção Pluggy; não foi removida.
+O arquivo pluggy_client.py agora aceita o callback opcional progresso e atualiza
+as etapas da consulta bancária. Isso mantém compatibilidade com chamadas antigas
+(sem callback) e com a tela de sincronização da versão 4.
 
-Faça commit dos arquivos e aguarde o Streamlit Cloud atualizar. Não altere nem envie os Secrets.
+COMO APLICAR
+1. Faça uma cópia de segurança do projeto.
+2. Substitua somente pluggy_client.py pelo arquivo deste pacote.
+3. Publique o commit no GitHub e aguarde o Streamlit Cloud reiniciar.
+4. Entre no app e use Mais > Contas e administração > Atualizar dados bancários.
+
+Não altere os Secrets, o SQLite ou os demais arquivos.
+
+VALIDAÇÃO
+- Compilação de pluggy_client.py, pluggy_ui.py, sincronizacao.py e app.py: OK.
+- test_pluggy_sqlite.py: 2 testes aprovados.
+- Testes de interface não executados: Streamlit não está instalado neste ambiente.
