@@ -45,6 +45,9 @@ from telas_financeiras import cards_faturas, tela_faturas, tela_relatorios
 from importacao_ui import tela_importacao
 from classificacao import aplicar_rateios
 from classificacao_ui import tela_depara, tela_editar_lancamento
+import autorizacao
+from recuperacao import tela_recuperacao
+from pluggy_ui import concluir_conexao
 from sqlite_services import (
     adicionar_categoria_subcategoria,
     carregar_dados,
@@ -455,7 +458,9 @@ def verificar_acesso() -> bool:
     )
 
     with st.container(key="login_card"):
-        if not criando_conta:
+        if st.session_state.get("login_recuperando"):
+            tela_recuperacao()
+        elif not criando_conta:
             with st.form("form_login"):
                 usr_in = st.text_input("Usuário", placeholder="Seu usuário", key="login_usr_input")
                 senha_in = st.text_input("Senha", type="password", placeholder="Sua senha", key="login_pwd_input")
@@ -488,21 +493,35 @@ def verificar_acesso() -> bool:
                     width="stretch",
                     on_click=lambda: st.session_state.update({"login_criando_conta": True}),
                 )
+                st.button(
+                    "Esqueci minha senha",
+                    key="login_esqueci",
+                    width="stretch",
+                    on_click=lambda: st.session_state.update({"login_recuperando": True}),
+                )
         else:
             with st.form("form_cadastro"):
                 novo_nome = st.text_input("Como você quer ser chamado", placeholder="Ex: Luciane", key="reg_nome_in")
                 novo_usr = st.text_input("Usuário (sem espaços)", placeholder="Ex: luciane", key="reg_usr_in")
                 nova_senha = st.text_input("Senha", type="password", placeholder="Mínimo 4 caracteres", key="reg_pwd_in")
                 conf_senha = st.text_input("Confirmar senha", type="password", key="reg_pwd2_in")
+                cod_auth = st.text_input("Código de autorização (WhatsApp)", key="reg_auth_in")
                 st.markdown(
                     '<div class="login-note">Sua conta começa como Visualizador (somente consulta). '
                     "O administrador pode alterar o perfil depois.</div>",
                     unsafe_allow_html=True,
                 )
+                pediu = st.form_submit_button("Pedir autorização pelo WhatsApp", width="stretch")
                 criou = st.form_submit_button("Criar conta e entrar", type="primary", width="stretch")
 
+            u_clean = str(novo_usr or "").strip().lower().replace(" ", "")
+            if pediu:
+                if not u_clean:
+                    st.warning("Informe o usuário antes de pedir a autorização.")
+                else:
+                    ok, msg = autorizacao.solicitar("conta", u_clean, f"pedido de nova conta '{u_clean}'")
+                    (st.success if ok else st.error)(msg)
             if criou:
-                u_clean = str(novo_usr or "").strip().lower().replace(" ", "")
                 if not str(novo_nome or "").strip() or not u_clean:
                     st.warning("Preencha seu nome e usuário.")
                 elif len(str(nova_senha or "").strip()) < 4:
@@ -511,6 +530,8 @@ def verificar_acesso() -> bool:
                     st.warning("As senhas não conferem.")
                 elif u_clean in set(df_usuarios["usuario"].tolist()):
                     st.error("Este usuário já existe. Escolha outro.")
+                elif not autorizacao.verificar("conta", u_clean, cod_auth):
+                    st.error("Código de autorização inválido ou vencido. Peça ao administrador.")
                 else:
                     novo_reg = pd.DataFrame([{
                         "usuario": u_clean,
@@ -1612,6 +1633,8 @@ usuario_logado = st.session_state.get("usuario_logado", "edriano")
 nome_usuario_logado = st.session_state.get("nome_usuario_logado", "Edriano")
 perfil_usuario_logado = st.session_state.get("perfil_usuario_logado", "Administrador")
 eh_admin = str(perfil_usuario_logado).strip().casefold() in ("administrador", "admin")
+if eh_admin:
+    concluir_conexao()  # retorno do Pluggy, em qualquer tela
 
 try:
     df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes, hora_sync = carregar_dados()

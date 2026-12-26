@@ -5,6 +5,7 @@ para a prévia/conciliação existente — nada é gravado sem confirmação.
 Tokens só nos Secrets (pluggy_client_id/pluggy_refresh_token); conectar e
 reconectar é ação do administrador. Cache de 1h entre buscas automáticas.
 """
+import hashlib
 import json
 import time
 from datetime import date, timedelta
@@ -19,10 +20,35 @@ CACHE_SEGUNDOS = 3600
 
 
 def _secret(nome):
+    """Aceita a chave no topo dos Secrets ou dentro de [app_config]."""
     try:
-        return str(st.secrets.get(nome, "") or "").strip().strip('"\'').strip()
+        valor = st.secrets.get(nome) or (st.secrets.get("app_config", {}) or {}).get(nome)
+        return str(valor or "").strip().strip('"\'').strip()
     except Exception:
         return ""
+
+
+def _marca(texto):
+    return hashlib.sha256(str(texto).encode()).hexdigest()
+
+
+def _credenciais():
+    """Secrets ou, se mais novo, o token guardado no banco local."""
+    client_id, refresh = _secret("pluggy_client_id"), _secret("pluggy_refresh_token")
+    salvo = json.loads(meta_obter("pluggy_refresh_local") or "{}")
+    if salvo and _marca(refresh) in salvo.get("bases", []):
+        return salvo["client_id"], salvo["refresh"]
+    return client_id, refresh
+
+
+def _guardar_token(client_id, refresh, novo=False):
+    atual = _secret("pluggy_refresh_token")
+    salvo = {} if novo else json.loads(meta_obter("pluggy_refresh_local") or "{}")
+    bases = set(salvo.get("bases", [])) | {_marca(atual)}
+    if novo:
+        bases.add(_marca(refresh))
+    meta_definir("pluggy_refresh_local", json.dumps(
+        {"client_id": client_id, "refresh": refresh, "bases": sorted(bases)}))
 
 
 def _endereco_app():
@@ -33,7 +59,7 @@ def _endereco_app():
     return f"https://{host}/" if host else ""
 
 
-def _concluir_callback():
+def concluir_conexao():
     """Retorno do OAuth (?code=&state=): troca o código e guarda as linhas."""
     params = st.query_params
     code, state = params.get("code", ""), params.get("state", "")
@@ -47,22 +73,26 @@ def _concluir_callback():
         tokens = pluggy.trocar_codigo(pendente["client_id"], code,
                                       pendente["redirect_uri"], pendente["verifier"])
         meta_definir("pluggy_oauth_pendente", "")
+        if tokens.get("refresh_token"):
+            _guardar_token(pendente["client_id"], tokens["refresh_token"], novo=True)
         st.session_state["pluggy_linhas_secrets"] = (
             f'pluggy_client_id = "{pendente["client_id"]}"\n'
             f'pluggy_refresh_token = "{tokens.get("refresh_token", "")}"')
-        st.session_state["pluggy_feedback"] = "Pluggy conectado. Cole as linhas nos Secrets."
+        st.session_state["pluggy_feedback"] = "Pluggy conectado. Cole as linhas, em Importar, nos Secrets."
     except pluggy.PluggyErro as erro:
         st.session_state["pluggy_feedback"] = str(erro)
     st.query_params.clear()
+    st.toast(st.session_state.get("pluggy_feedback", ""))
 
 
 def _buscar(cartao_itau, dias=90):
-    client_id, refresh = _secret("pluggy_client_id"), _secret("pluggy_refresh_token")
+    client_id, refresh = _credenciais()
     if not client_id or not refresh:
         raise pluggy.PluggyErro("Pluggy ainda não conectado: o administrador conecta abaixo "
                                 "e cola as duas linhas nos Secrets.")
     tokens = pluggy.renovar_token(client_id, refresh)
     if tokens.get("refresh_token") and tokens["refresh_token"] != refresh:
+        _guardar_token(client_id, tokens["refresh_token"])
         st.session_state["pluggy_linhas_secrets"] = (
             f'pluggy_client_id = "{client_id}"\n'
             f'pluggy_refresh_token = "{tokens["refresh_token"]}"')
@@ -77,7 +107,7 @@ def _buscar(cartao_itau, dias=90):
 
 def secao_pluggy(cartao_itau="", eh_admin=False, ocultar=False):
     """Retorna DataFrame de movimentações quando o usuário pede a busca."""
-    _concluir_callback()
+    concluir_conexao()
     st.markdown("#### Pluggy (BB/Itaú)")
     ultima = meta_obter("pluggy_ultima_busca")
     if ultima:
@@ -85,13 +115,13 @@ def secao_pluggy(cartao_itau="", eh_admin=False, ocultar=False):
             "%d/%m/%Y %H:%M", time.localtime(float(ultima))) + " (cache de 1h).")
     if st.session_state.get("pluggy_feedback"):
         st.info(st.session_state.pop("pluggy_feedback"))
-    if st.session_state.get("pluggy_linhas_secrets"):
+    if eh_admin and st.session_state.get("pluggy_linhas_secrets"):
         st.code(st.session_state["pluggy_linhas_secrets"], language="toml")
         st.caption("Cole em share.streamlit.io → Settings → Secrets. Não mande no chat.")
     dias = st.selectbox("Período da busca", [30, 60, 90, 180], index=2,
                         format_func=lambda d: f"Últimos {d} dias", key="pluggy_dias")
     resultado = None
-    automatica = (eh_admin and _secret("pluggy_refresh_token") and
+    automatica = (eh_admin and _credenciais()[1] and
                   not st.session_state.get("pluggy_auto_tentou") and
                   (not ultima or time.time() - float(ultima) > CACHE_SEGUNDOS))
     if automatica:

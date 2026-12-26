@@ -508,6 +508,10 @@ def exportar_backup():
     try:
         destino = sqlite3.connect(":memory:")
         origem.backup(destino)
+        with destino:  # credenciais não viajam no backup
+            destino.execute("DELETE FROM _meta WHERE chave IN "
+                            "('pluggy_refresh_local', 'pluggy_oauth_pendente')")
+        destino.execute("VACUUM")
         destino_io.write(destino.serialize())
         destino.close()
     finally:
@@ -540,7 +544,9 @@ def gerar_linha_backup_secrets():
 
 def _restaurar_backup_secrets(con):
     try:
-        linha = str(_secrets().get("backup_sqlite_b64", "") or "").strip().strip('"\'')
+        linha = str(_secrets().get("backup_sqlite_b64")
+                    or (_secrets().get("app_config", {}) or {}).get("backup_sqlite_b64")
+                    or "").strip().strip('"\'')
     except Exception:
         linha = ""
     if not linha:
