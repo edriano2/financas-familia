@@ -14,12 +14,13 @@ def html_lancamento(r, partes, ocultar=False, icone="💳", logo=""):
     conta = html.escape(str(r.get("conta_origem") or r["conta"]))
     competencia = mes_br(r.get("mes_ref", ""))
     chip_rateio = '<span class="ff-tag-rateio">Dividido</span>' if not partes.empty else ""
-    imagem = f'<img src="{logo}" class="mb-bank-img-sm" alt=""/>' if logo else ""
+    imagem = f'<img src="{logo}" class="mb-bank-img-sm" alt="Banco"/>' if logo else ""
+    # Hierarquia mobile: banco na primeira linha, categoria na segunda e detalhes na terceira.
     return (f'<span class="mb-inline-row ff-tx-marker"></span><div class="ff-tx-content">'
             f'<div class="ff-tx-icon">{icone}</div><div class="ff-tx-body">'
-            f'<div class="ff-tx-title">{html.escape(str(r["descricao"]))}</div>'
-            f'<div class="ff-tx-tags"><span class="mb-tag-cat">{html.escape(categorias)}</span>{chip_rateio}'
-            f'<span>{imagem} {conta}</span></div>'
+            f'<div class="mb-tx-bank-line">{imagem}<strong>{conta}</strong></div>'
+            f'<div class="mb-tx-category-line"><span class="mb-tag-cat">{html.escape(categorias)}</span>{chip_rateio}</div>'
+            f'<div class="mb-tx-title">{html.escape(str(r["descricao"]))}</div>'
             f'<div class="ff-tx-date">{data_br(r["data"])} · Competência {html.escape(competencia)}</div>'
             f'</div><div class="ff-tx-value {valor_cls}">{sinal} {moeda_br(r["valor"], ocultar)}</div></div>')
 

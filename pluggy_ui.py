@@ -121,7 +121,7 @@ def _buscar(cartao_itau, dias=30, progresso=None):
                                date.today() - timedelta(days=dias), date.today(), progresso=progresso)
     meta_definir("pluggy_ultima_busca", str(time.time()))
     meta_definir("pluggy_saldos", json.dumps(pluggy.resumir_saldos(dados)))
-    _cadastrar_cartao_bb(dados["contas"])
+    # Cartões são exibidos conforme a configuração vigente; não recriar Ourocard BB automaticamente.
     return converter_transacoes(dados["transacoes"], dados["contas_por_id"], cartao_itau)
 
 

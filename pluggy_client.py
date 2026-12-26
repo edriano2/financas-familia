@@ -294,135 +294,22 @@ def conta_da_tx(tx, contas_por_id):
     return "Itaú"
 
 
-def _listar_ferramentas(mcp):
-    """Lê o catálogo MCP para não presumir parâmetros de uma ferramenta."""
-    resposta = mcp._chamar("tools/list", {})
-    return resposta.get("tools") or []
-
-
-def _ferramenta_transacoes(ferramentas):
-    candidatas = []
-    for ferramenta in ferramentas:
-        nome = str(ferramenta.get("name") or "")
-        desc = str(ferramenta.get("description") or "")
-        texto = f"{nome} {desc}".casefold()
-        if "transaction" in texto and any(p in texto for p in ("search", "list", "fetch", "get")):
-            candidatas.append(ferramenta)
-    # Prefere uma ferramenta de pesquisa/listagem explícita.
-    candidatas.sort(key=lambda f: (
-        0 if "search" in str(f.get("name", "")).casefold() else 1,
-        0 if "transaction" in str(f.get("name", "")).casefold() else 1,
-    ))
-    if not candidatas:
-        raise PluggyErro("O Passport não disponibilizou uma ferramenta de consulta de transações. "
-                         "Verifique a aprovação do app e as ferramentas habilitadas.")
-    return candidatas[0]
-
-
-def _argumentos_transacoes(schema, account_id, de, ate, cursor=None):
-    props = (schema or {}).get("properties") or {}
-    args = {}
-    aliases = {
-        "accountId": account_id, "account_id": account_id,
-        "dateFrom": str(de), "dateTo": str(ate),
-        "from": str(de), "to": str(ate),
-        "startDate": str(de), "endDate": str(ate),
-        "pageSize": 100, "limit": 100, "page_size": 100,
-    }
-    for nome, valor in aliases.items():
-        if nome in props:
-            args[nome] = valor
-    if cursor:
-        for nome in ("cursor", "after", "next", "pageToken", "page_token"):
-            if nome in props:
-                args[nome] = cursor
-                break
-    obrigatorios = (schema or {}).get("required") or []
-    faltantes = [n for n in obrigatorios if n not in args]
-    if faltantes:
-        raise PluggyErro("A ferramenta de transações exige parâmetros não reconhecidos: "
-                         + ", ".join(faltantes) + ". Atualize o conector Passport.")
-    return args
-
-
-def _extrair_lista_transacoes(resposta):
-    if isinstance(resposta, list):
-        return resposta, None
-    if not isinstance(resposta, dict):
-        return [], None
-    for chave in ("transactions", "results", "data", "items"):
-        valor = resposta.get(chave)
-        if isinstance(valor, list):
-            return valor, (resposta.get("nextCursor") or resposta.get("next")
-                           or resposta.get("nextPageToken") or resposta.get("cursor"))
-    # Alguns servidores MCP encapsulam a resposta em "result".
-    interno = resposta.get("result")
-    if isinstance(interno, dict):
-        return _extrair_lista_transacoes(interno)
-    return [], None
-
-
-def buscar_tudo(access_token, de, ate, max_paginas=100, progresso=None):
-    """Busca saldos e transações; progresso recebe (fração, etapa)."""
-    progresso = progresso or (lambda fracao, etapa: None)
-    progresso(0.02, "Conectando ao Pluggy…")
+def buscar_tudo(access_token, de, ate, max_paginas=12):
+    """Busca saldos, cartão, investimentos e transações do período."""
     mcp = Mcp(access_token)
     mcp.conectar()
     saldos = mcp.ferramenta("get_balances").get("accounts") or []
-    progresso(0.10, f"Contas localizadas: {len(saldos)}. Preparando consulta…")
-    contas_por_id = {a.get("id"): a for a in saldos if a.get("id")}
-    ferramentas = _listar_ferramentas(mcp)
-    ferramenta = _ferramenta_transacoes(ferramentas)
-    nome_ferramenta = ferramenta["name"]
-    schema = ferramenta.get("inputSchema") or {}
-    propriedades = schema.get("properties") or {}
-    if not any(k in propriedades for k in ("accountId", "account_id")):
-        raise PluggyErro(
-            f"A ferramenta {nome_ferramenta} não declara filtro por conta no schema MCP. "
-            "A consulta foi interrompida para evitar importar transações incompletas ou duplicadas."
-        )
-    transacoes, ids_vistos = [], set()
-    erros_contas = []
-
-    total_contas = max(len(contas_por_id), 1)
-    for indice_conta, conta_id in enumerate(contas_por_id, start=1):
-        cursor = None
-        pagina = 0
-        concluida = False
-        while pagina < max_paginas:
-            fracao_base = 0.12 + 0.72 * ((indice_conta - 1) / total_contas)
-            progresso(min(0.84, fracao_base), f"Consultando conta {indice_conta}/{total_contas} — página {pagina + 1}…")
-            args = _argumentos_transacoes(schema, conta_id, de, ate, cursor)
-            resposta = mcp.ferramenta(nome_ferramenta, args)
-            lote, proximo = _extrair_lista_transacoes(resposta)
-            for tx in lote:
-                if not isinstance(tx, dict):
-                    continue
-                # Não deduplica por data/valor/descrição: usa apenas o ID do provedor.
-                tx_id = str(tx.get("id") or "")
-                if tx_id:
-                    chave = (str(tx.get("accountId") or conta_id), tx_id)
-                    if chave in ids_vistos:
-                        continue
-                    ids_vistos.add(chave)
-                tx.setdefault("accountId", conta_id)
-                transacoes.append(tx)
-            pagina += 1
-            progresso(min(0.84, fracao_base + 0.72 / total_contas * min(pagina / 10, 0.9)),
-                      f"Conta {indice_conta}/{total_contas}: {len(transacoes)} lançamentos recebidos — página {pagina}.")
-            if not proximo:
-                concluida = True
-                break
-            cursor = proximo
-        if not concluida and pagina >= max_paginas:
-            erros_contas.append(str(conta_id) + " (limite de páginas atingido)")
-
-    if erros_contas:
-        raise PluggyErro("A consulta de transações ficou incompleta nas contas: "
-                         + ", ".join(erros_contas) +
-                         ". Nenhum resultado parcial foi apresentado como sincronização completa.")
-
-    progresso(0.88, "Consultando investimentos…")
+    contas_por_id = {a.get("id"): a for a in saldos}
+    transacoes, cursor = [], None
+    for _ in range(max_paginas):
+        args = {"from": str(de), "to": str(ate), "pageSize": 100}
+        if cursor:
+            args["cursor"] = cursor
+        r = mcp.ferramenta("search_transactions", args)
+        transacoes += r.get("transactions") or []
+        cursor = r.get("nextCursor")
+        if not cursor:
+            break
     investimentos = 0.0
     try:
         inv = mcp.ferramenta("get_investments")
@@ -431,7 +318,6 @@ def buscar_tudo(access_token, de, ate, max_paginas=100, progresso=None):
                                   for i in lista), 2)
     except PluggyErro:
         pass
-    progresso(0.96, f"Consulta concluída: {len(transacoes)} lançamentos recebidos. Preparando gravação…")
     return {"contas": saldos, "contas_por_id": contas_por_id,
             "transacoes": transacoes, "investimentos": investimentos,
             "buscado_em": time.time()}

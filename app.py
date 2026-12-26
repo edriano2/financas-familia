@@ -78,6 +78,14 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
+# Experiência de aplicativo em tela cheia (controles de navegação do Streamlit ocultos).
+st.markdown("""<style>
+#MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"],
+[data-testid="stStatusWidget"], [data-testid="stHeader"] {visibility:hidden!important; height:0!important;}
+[data-testid="stAppViewContainer"] .main {padding-top: .35rem!important;}
+[data-testid="stSidebar"] {display:none!important;}
+</style>""", unsafe_allow_html=True)
+
 _cartao_seq = itertools.count()
 
 
@@ -1364,11 +1372,24 @@ def renderizar_inicio(
     qtd_pendentes = int((df_lanc["categoria"] == "A Classificar").sum()) if not df_lanc.empty else 0
     meta_total = float(df_orc["limite_mensal"].sum()) if not df_orc.empty else 0.0
 
-    _s = saldos()
-    for _col, (_banco, _chave) in zip(st.columns(2), (("Itaú", "itau_corrente"), ("Banco do Brasil", "bb_corrente"))):
-        with _col.container(border=True):
-            st.markdown(f'<div class="ff-banco-titulo"><img src="{_logo(_banco)}" alt="{_banco}"/><strong>{_banco}</strong></div>', unsafe_allow_html=True)
-            st.metric("Saldo em conta", formatar_brl(_s[_chave], ocultar_valores) if _chave in _s else "Sincronize")
+    _s = saldos() or {}
+    _contas_saldo = [(nome, float(_s.get(chave) or 0)) for nome, chave in
+                     (("Itaú", "itau_corrente"), ("Banco do Brasil", "bb_corrente"))
+                     if abs(float(_s.get(chave) or 0)) > 0.005]
+    if _contas_saldo:
+        _total_saldos = sum(v for _, v in _contas_saldo)
+        _fig_saldos = px.pie(names=[n for n, _ in _contas_saldo], values=[v for _, v in _contas_saldo],
+                             hole=.68, color_discrete_sequence=["#123B8A", "#16A36A", "#F59E0B", "#8B5CF6"])
+        _fig_saldos.update_traces(textinfo="label+percent", textposition="outside",
+                                  hovertemplate="%{label}<br>R$ %{value:,.2f}<extra></extra>")
+        _fig_saldos.update_layout(height=250, showlegend=False, margin=dict(l=12,r=12,t=12,b=12),
+                                  annotations=[dict(text=f"Saldo atual<br>{formatar_brl(_total_saldos, ocultar_valores)}",
+                                                     x=.5,y=.5,showarrow=False,font=dict(size=14))])
+        st.markdown("**Saldos das contas conectadas**")
+        st.plotly_chart(_fig_saldos, use_container_width=True, config=PLOTLY_CONFIG)
+    else:
+        st.info("Conecte ou atualize suas contas bancárias para visualizar os saldos.")
+    st.metric("Total dos cartões", formatar_brl(float(_s.get("fatura_aberta") or 0), ocultar_valores))
 
     # 1. Cartão principal: o resultado do mês
     nao_operacional = float(resgates_mes) + float(transf_mes)
@@ -1424,27 +1445,7 @@ def renderizar_inicio(
             with c_btn:
                 st.button("Revisar", key="home_revisar", on_click=_revisar_pendencias)
 
-    # 3. Orçamento do mês (só se houver meta definida)
-    if meta_total > 0:
-        pct_meta = desp_mes / meta_total * 100
-        cor_meta = "#E5484D" if pct_meta > 100 else ("#F59E0B" if pct_meta >= 80 else "#820AD1")
-        with cartao():
-            st.markdown(
-                f'<div class="mb-card-header"><span class="mb-card-title">Orçamento do mês</span>'
-                f'<span class="mb-card-badge">{pct_meta:.0f}% usado</span></div>'
-                f'<div class="mb-progress-bg"><div class="mb-progress-bar" '
-                f'style="width:{min(pct_meta, 100):.1f}%; background:{cor_meta};"></div></div>'
-                f'<div class="budget-line" style="margin-top:8px;">'
-                f'<span>Gasto <strong>{formatar_brl(desp_mes, ocultar_valores)}</strong></span>'
-                f'<span>Meta <strong>{formatar_brl(meta_total, ocultar_valores)}</strong></span></div>',
-                unsafe_allow_html=True,
-            )
-
-    else:
-        with cartao():
-            st.markdown('<div class="mb-card-header"><span class="mb-card-title">Orçamento do mês</span></div>', unsafe_allow_html=True)
-            st.caption("Defina suas metas para acompanhar quanto ainda pode gastar neste mês.")
-            st.button("Definir orçamento", key="home_definir_orcamento", on_click=_definir_tela, args=("metas",))
+    # Orçamento removido da tela inicial conforme solicitado.
 
     # 4. Listas: onde mais gastou e últimas movimentações
     def _bloco_top_categorias():
@@ -1506,7 +1507,28 @@ def renderizar_inicio(
     _bloco_ultimas_movimentacoes()
 
     with cartao():
-        st.markdown("**Faturas do mês de vencimento**")
+        st.markdown("**Faturas mês a mês · ano corrente**")
+        try:
+            from financeiro import itens_faturas
+            _fat_hist = itens_faturas(st.session_state.get("historico_financeiro", df_lanc), df_cartoes)
+            _ano_corrente = hoje_local().year
+            _fat_hist = _fat_hist[(_fat_hist["_mes_fatura"].str.startswith(str(_ano_corrente))) &
+                                  (_fat_hist["_cartao"].ne("")) & (~_fat_hist["_pagamento"])].copy()
+            _fat_hist["valor_fatura"] = _fat_hist["valor"].where(_fat_hist["tipo"].eq("Despesa"), -_fat_hist["valor"])
+            _serie_fat = _fat_hist.groupby("_mes_fatura", as_index=False)["valor_fatura"].sum()
+            _serie_fat = _serie_fat.rename(columns={"_mes_fatura":"Mês", "valor_fatura":"Fatura"})
+            _meses_ano = [f"{_ano_corrente}-{m:02d}" for m in range(1,13)]
+            _serie_fat = pd.DataFrame({"Mês":_meses_ano}).merge(_serie_fat, on="Mês", how="left").fillna({"Fatura":0})
+            _serie_fat["Mês"] = _serie_fat["Mês"].str[5:].map(lambda x: ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"][int(x)-1])
+            _fig_fat = px.line(_serie_fat, x="Mês", y="Fatura", markers=True)
+            _fig_fat.update_traces(line=dict(color="#126B50", width=3), marker=dict(size=9),
+                                   fill="tozeroy", hovertemplate="%{x}<br>R$ %{y:,.2f}<extra></extra>")
+            _fig_fat.update_layout(height=245, margin=dict(l=8,r=8,t=12,b=8), showlegend=False,
+                                   yaxis_title=None, xaxis_title=None)
+            st.plotly_chart(_fig_fat, use_container_width=True, config=PLOTLY_CONFIG)
+        except Exception as _erro_graf_fatura:
+            st.caption(f"Não foi possível montar a série mensal: {_erro_graf_fatura}")
+        st.markdown("**Faturas do mês selecionado**")
         cards_faturas(st.session_state.get("historico_financeiro", df_lanc), df_cartoes, mes_sel, ocultar_valores)
         st.button("Acompanhar e pagar faturas", key="home_faturas", width="stretch",
                   on_click=_definir_tela, args=("cartoes",))
@@ -1608,6 +1630,10 @@ except Exception:
         st.cache_data.clear()
         st.rerun()
     st.stop()
+
+# O Ourocard BB não é utilizado: não exibir nem considerar esse cartão nas faturas.
+if not df_cartoes.empty:
+    df_cartoes = df_cartoes[~df_cartoes["cartao"].astype(str).str.contains(r"Ourocard\s*BB|Banco do Brasil.*cartão", case=False, regex=True)].reset_index(drop=True)
 
 st.session_state["historico_financeiro"] = df_lanc
 st.session_state["faturas_conciliadas"] = df_faturas
@@ -1960,12 +1986,12 @@ elif menu_ativo == "cartoes":
     tela_faturas(df_lanc, df_cartoes, lista_titulares, salvar_lancamentos,
                  _perfil_pode_editar(perfil_usuario_logado), ocultar_valores)
     st.divider()
-    st.subheader("Cadastro dos cartões")
+    st.caption("Contas e cartões são carregados exclusivamente das instituições conectadas pelo Pluggy. Não há cadastro manual nesta tela.")
     renderizar_secao_cartoes(
         df_cartoes=df_cartoes,
         lista_titulares=lista_titulares,
         ocultar_valores=ocultar_valores,
-        somente_leitura=(perfil_usuario_logado == "Visualizador"),
+        somente_leitura=True,
     )
 
 elif menu_ativo == "metas":

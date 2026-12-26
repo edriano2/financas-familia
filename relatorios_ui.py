@@ -74,6 +74,26 @@ def tela_relatorios_profissional(lancamentos, cartoes, mes, ocultar=False):
                                  format_func=lambda m: "Fluxo" if m == "Fluxo de Caixa" else m)
     st.caption(mes_br(mes, extenso=True))
     if modo != "Fluxo de Caixa":
+        # Visão anual: compras/despesas e recebimentos são agrupados pela competência
+        # derivada da data do lançamento (mes_ref), sem misturar pagamento de fatura.
+        ano = int(mes[:4])
+        serie_anual = []
+        for numero_mes in range(1, 13):
+            competencia = f"{ano:04d}-{numero_mes:02d}"
+            item = detalhar_dre(lancamentos, cartoes, competencia, rateios, mapa)
+            serie_anual.append({"Mês": competencia, "Recebimentos": item["renda"],
+                                "Despesas": item["despesas"], "Resultado": item["sobra"]})
+        df_anual = pd.DataFrame(serie_anual)
+        df_anual["Mês"] = df_anual["Mês"].str[5:].map(lambda x: ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"][int(x)-1])
+        import plotly.express as px
+        st.markdown(f"**DRE anual · {ano} · mês a mês**")
+        fig_anual = px.bar(df_anual, x="Mês", y=["Recebimentos", "Despesas"], barmode="group",
+                           color_discrete_sequence=["#15966A", "#D9485F"])
+        fig_anual.add_scatter(x=df_anual["Mês"], y=df_anual["Resultado"], name="Resultado",
+                              mode="lines+markers", yaxis="y", line=dict(color="#3457A5", width=3))
+        fig_anual.update_layout(height=330, margin=dict(l=8,r=8,t=16,b=8),
+                                legend=dict(orientation="h", y=-.2), xaxis_title=None, yaxis_title=None)
+        st.plotly_chart(fig_anual, use_container_width=True, config={"displayModeBar":False,"responsive":True})
         dados = detalhar_dre(lancamentos, cartoes, mes, rateios, mapa)
         kpis_relatorio("dre", [("renda", "Renda recebida", dados["renda"], "roxo"),
                                 ("gastos", "Gastos do mês", dados["despesas"], "lilas"),

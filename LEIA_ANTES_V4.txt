@@ -1,0 +1,27 @@
+MEU FINANCEIRO — VERSÃO 4 (26/12/2026)
+
+ALTERAÇÕES INCLUÍDAS
+- Interface mais limpa, com navegação do Streamlit recolhida/oculta para aproximar a experiência de tela cheia.
+- Tela inicial: removido o bloco Orçamento; saldos exibidos em gráfico de rosca com total central, usando os saldos retornados pelo Pluggy; total de faturas/cartões; mantido o bloco “Onde você mais gastou”.
+- Gráfico de faturas mês a mês do ano corrente, calculado a partir dos lançamentos classificados como compras em cartão e agrupados pela competência da fatura.
+- Tela de cartões: cadastro manual de cartões ocultado; cartões existentes são apresentados somente para leitura. Ourocard BB é excluído da exibição e dos cálculos desta versão.
+- Extrato: reorganização visual para mostrar banco/conta na primeira linha, categoria na segunda e descrição/data/competência nas demais informações.
+- DRE: adicionada visão anual mês a mês, com recebimentos, despesas e resultado.
+- Mantida integração Pluggy, SQLite, autenticação e os Secrets existentes.
+
+INSTALAÇÃO
+1. Faça backup do banco SQLite antes de atualizar.
+2. Substitua os arquivos do repositório pelos arquivos deste pacote, mantendo os Secrets do Streamlit Cloud.
+3. Não apague a pasta dados/ nem o arquivo financas.db.
+4. Aguarde o deploy e confira as contas conectadas e os saldos exibidos.
+
+PONTOS QUE EXIGEM VALIDAÇÃO COM DADOS REAIS
+- A tela de faturas ainda depende dos lançamentos importados, das datas de fechamento/vencimento e dos registros de conciliação. O gráfico mensal não substitui uma fatura oficial do banco; compare dezembro com a fatura real e revise compras/estornos/pagamentos duplicados.
+- A consulta Pluggy continua sincronizando a janela móvel dos últimos 30 dias. A busca automática de qualquer mês histórico selecionado ainda não está implementada nesta versão.
+- A conciliação integral entre saldo inicial, entradas/saídas do extrato e saldo bancário no Fluxo de Caixa precisa ser validada com extratos reais de cada conta. Não usar os totais do relatório como saldo bancário oficial sem essa conferência.
+- A DRE usa a competência mes_ref derivada dos lançamentos existentes. Se uma instituição fornecer datas de compra e recebimento diferentes da data efetiva de liquidação, a distinção depende de esses campos estarem armazenados no banco.
+- O botão “Manage app” pode ser uma ação administrativa do Streamlit Cloud, fora do código da aplicação. O pacote oculta elementos de navegação que o aplicativo controla, mas não remove controles externos da plataforma.
+
+VALIDAÇÃO TÉCNICA
+- Todos os arquivos Python passaram em py_compile.
+- A suíte pytest não pôde ser executada neste ambiente porque Streamlit não está instalado (ModuleNotFoundError: streamlit).
