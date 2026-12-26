@@ -1,6 +1,7 @@
 """Identidade dos bancos usada no painel, nas faturas e nos detalhes."""
 import base64
 import html
+import re
 from functools import lru_cache
 from pathlib import Path
 from financeiro import normalizar
@@ -16,6 +17,13 @@ def instituicao(nome):
         if chave in n:
             return rotulo
     return "Outro"
+
+
+def nome_exibicao(nome):
+    """Só para a tela: o nome gravado (e os vínculos) não mudam."""
+    limpo = re.sub(r"(?i)\bperson+alit[eé]\b", "", str(nome))
+    limpo = " ".join(limpo.split()).strip(" -·")
+    return limpo or "Itaú"
 
 
 @lru_cache(maxsize=32)

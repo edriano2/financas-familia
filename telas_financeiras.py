@@ -1,7 +1,7 @@
 """Telas de faturas e relatórios, com controles que se adaptam ao celular."""
 import uuid
 import html
-from bancos import logo_banco
+from bancos import logo_banco, nome_exibicao
 import pandas as pd
 import streamlit as st
 from financeiro import (agrupar_cartoes, resumo_faturas, itens_faturas, dre, fluxo_caixa,
@@ -32,9 +32,9 @@ def cards_faturas(lancamentos, cartoes, mes, ocultar=False):
         return resumo
     for _, r in resumo.iterrows():
         with st.container(border=True):
-            st.markdown(f'<div class="ff-banco-titulo"><img src="{logo_banco(r["cartao"])}" alt="Banco"/><strong>{html.escape(r["cartao"])}</strong></div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="ff-banco-titulo"><img src="{logo_banco(r["cartao"])}" alt="Banco"/><strong>{html.escape(nome_exibicao(r["cartao"]))}</strong></div>', unsafe_allow_html=True)
             st.caption(f"{r['status']} · Fecha {r['fechamento']:%d/%m/%Y} · Vence {r['vencimento']:%d/%m/%Y}")
-            st.caption(f"Gastos de {mes_br(r['competencia'])} · Vencimento em {mes_br(mes)} · {r['conciliacao']}")
+            st.caption(f"Gastos de {mes_br(r['competencia'])} · Vencimento em {mes_br(mes)}")
             if r["base_limite_data"]:
                 st.caption(f"Limite estimado a partir da fatura fechada em {data_br(r['base_limite_data'])}, atualizado pelos lançamentos e pagamentos posteriores.")
             with st.container(horizontal=True):
@@ -51,7 +51,7 @@ def cards_faturas(lancamentos, cartoes, mes, ocultar=False):
 def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocultar=False):
     st.subheader("Faturas e limite dos cartões")
     mes = selecionar_mes("faturas_mes")
-    st.caption(f"Consulta por vencimento: {mes_br(mes)}. Os gastos pertencem ao mês anterior, {mes_br(competencia_fatura(mes))}, salvo a competência confirmada na importação. O limite inclui as parcelas futuras.")
+    st.caption(f"Consulta por vencimento: {mes_br(mes)}. Os gastos pertencem ao mês anterior, {mes_br(competencia_fatura(mes))}, salvo competência já registrada. O limite inclui as parcelas futuras.")
     resumo = cards_faturas(lancamentos, cartoes, mes, ocultar)
     if resumo.empty:
         return
@@ -64,7 +64,7 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
         with st.expander("Registrar compra, estorno ou pagamento"):
             acao = st.selectbox("Operação", ["Compra no cartão", "Estorno no cartão", "Pagamento de fatura"])
             with st.form("movimento_cartao", clear_on_submit=True):
-                nome = st.selectbox("Cartão", configs["cartao"].tolist())
+                nome = st.selectbox("Cartão", configs["cartao"].tolist(), format_func=nome_exibicao)
                 valor = entrada_moeda("Valor total (R$)", min_value=0.01, step=1., format="%.2f")
                 data = st.date_input("Data da operação", value=hoje_local(), format="DD/MM/YYYY")
                 titular = "Família / Casa"
@@ -74,7 +74,7 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
                     contas = sorted({nome_agrupado(c) for c in lancamentos.get("conta", []) if not resolver_cartao(c, cartoes)})
                     conta = st.selectbox("Conta bancária de saída", contas or ["Conta Itaú"], format_func=lambda c: grupo_conta(c, cartoes))
                     mes_alvo = st.text_input("Fatura paga (MM/AAAA)", value=mes_br(mes))
-                    st.caption("Registra a saída da conta e recompõe o limite. Se o débito já foi importado, vincule o registro existente abaixo para evitar duplicidade.")
+                    st.caption("Registra a saída da conta e recompõe o limite. Se o débito já foi sincronizado, vincule o registro existente abaixo para evitar duplicidade.")
                 else:
                     categoria = st.text_input("Categoria", value="Outros")
                     parcelas = st.number_input("Número de parcelas", min_value=1, max_value=120, value=1, disabled=acao == "Estorno no cartão")
@@ -111,51 +111,8 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
                     st.session_state["feedback_operacao"] = "Operação registrada. Fatura e limite atualizados."
                     st.rerun()
     dados = itens_faturas(lancamentos, cartoes)
-    faturas = st.session_state.get("faturas_conciliadas", pd.DataFrame())
-    if not faturas.empty:
-        selecionadas = faturas[faturas["mes_fatura"].eq(mes)]
-        for _, f in selecionadas.iterrows():
-            from importacao_ui import conferir_fatura
-            from sqlite_services import salvar_fatura, reescrever_lancamentos
-            soma, pendencias = conferir_fatura(lancamentos, cartoes, f)
-            with st.container(border=True):
-                st.markdown(f"**Concluir conciliação de {f['cartao']} — {mes[5:]}/{mes[:4]}**")
-                st.caption("Fechar o mês confirma a conferência dos lançamentos; a situação de pagamento continua sendo acompanhada separadamente.")
-                confere = abs(soma - float(f["total_fatura"])) <= .01
-                st.write(f"Lançamentos conciliados: {brl(soma, ocultar)} · Pendências: {pendencias}")
-                if not confere:
-                    st.warning("Os lançamentos conciliados foram alterados e não conferem com o PDF. Reimporte a fatura e revise as correspondências.")
-                if pendencias:
-                    st.info("Revise as compras provisórias abaixo. Se pertencerem a outra fatura, ajuste o mês; a compra continuará no histórico.")
-                    alvo = dados[dados["_cartao"].eq(f["cartao"]) & dados["_mes_fatura"].eq(mes) & ~dados["_pagamento"]]
-                    pendentes = alvo[~alvo.get("status_conciliacao", pd.Series("", index=alvo.index)).eq("Conciliado")]
-                    colunas = ["id_transacao", "data", "descricao", "mes_fatura"]
-                    if pode_editar:
-                        pendentes_exibicao = pendentes[colunas].copy()
-                        pendentes_exibicao["data"] = pendentes_exibicao["data"].map(data_br)
-                        pendentes_exibicao["mes_fatura"] = pendentes_exibicao["mes_fatura"].map(mes_br)
-                        ed = st.data_editor(pendentes_exibicao, hide_index=True, width="stretch", key=f"ajustar_mes_{f['cartao']}_{mes}",
-                                            disabled=["id_transacao", "data", "descricao"], column_config={"id_transacao": None, "mes_fatura": "Fatura correta (MM/AAAA)"})
-                        if st.button("Salvar meses das compras pendentes", key=f"salvar_mes_{f['cartao']}_{mes}"):
-                            import re
-                            try:
-                                ed["mes_fatura"] = ed["mes_fatura"].map(mes_iso)
-                            except ValueError as erro:
-                                st.error(str(erro))
-                            else:
-                                atualizado = lancamentos.copy()
-                                for _, r in ed.iterrows():
-                                    mask = atualizado["id_transacao"].astype(str).eq(str(r["id_transacao"]))
-                                    atualizado.loc[mask, ["mes_fatura", "mes_ref"]] = r["mes_fatura"]
-                                reescrever_lancamentos(ajustar_competencias(atualizado, cartoes, faturas))
-                                st.rerun()
-                if pode_editar and st.button("Concluir conciliação do mês", key=f"fechar_fatura_{f['cartao']}_{mes}",
-                                             disabled=not confere or bool(pendencias), type="primary"):
-                    salvar_fatura({**f.to_dict(), "status": "Mês conciliado"})
-                    st.session_state["feedback_operacao"] = "Mês conciliado com o total do PDF."
-                    st.rerun()
     if pode_editar:
-        with st.expander("Vincular pagamento bancário já importado"):
+        with st.expander("Vincular pagamento bancário já registrado"):
             candidatos = dados[dados["_cartao"].eq("") & dados["tipo"].eq("Despesa")]
             if candidatos.empty:
                 st.caption("Nenhum débito bancário disponível.")
@@ -163,7 +120,7 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
                 from sqlite_services import reescrever_lancamentos
                 with st.form("vinculo_pagamento"):
                     idx = st.selectbox("Lançamento existente", candidatos.index.tolist(), format_func=lambda i: f"{data_br(candidatos.loc[i, 'data'])} · {candidatos.loc[i, 'conta']} · {candidatos.loc[i, 'descricao']} · {brl(candidatos.loc[i, 'valor'], ocultar)}")
-                    cartao = st.selectbox("Cartão pago", configs["cartao"].tolist())
+                    cartao = st.selectbox("Cartão pago", configs["cartao"].tolist(), format_func=nome_exibicao)
                     competencia = st.text_input("Mês de vencimento (MM/AAAA)", value=mes_br(mes))
                     vincular = st.form_submit_button("Vincular pagamento")
                 if vincular:
@@ -186,7 +143,7 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
         if ocultar:
             st.info("Ative a exibição de valores para consultar os detalhes.")
         else:
-            st.dataframe(tabela_br(itens[["data", "conta", "descricao", "valor", "tipo", "categoria", "cartao_fatura"]], dinheiro=["valor"], datas=["data"]), hide_index=True, width="stretch")
+            st.dataframe(tabela_br(itens.assign(conta=itens["conta"].map(nome_exibicao), cartao_fatura=itens["cartao_fatura"].map(nome_exibicao).where(itens["cartao_fatura"].fillna("").ne(""), ""))[["data", "conta", "descricao", "valor", "tipo", "categoria", "cartao_fatura"]], dinheiro=["valor"], datas=["data"]), hide_index=True, width="stretch")
 
 
 def tela_relatorios(lancamentos, cartoes, ocultar=False):

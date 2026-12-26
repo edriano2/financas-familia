@@ -3,7 +3,6 @@ from datetime import datetime, date, timezone
 from unittest.mock import patch
 import pandas as pd
 import test_interface
-import test_conflitos_vinculo
 from test_financeiro import lanc, cartoes
 from financeiro import saudacao_local, grupo_conta, filtrar_conta, ultimos_gastos
 from bancos import logo_banco
@@ -93,26 +92,3 @@ class PainelCartoes(unittest.TestCase):
         self.assertEqual(next(s for s in app.selectbox if s.key and s.key.startswith('edit_categoria_')).value, 'Pets')
 
 
-class CorrespondenciaExclusiva(unittest.TestCase):
-    dados = test_conflitos_vinculo.ConflitosVinculo.dados
-    abrir = test_conflitos_vinculo.ConflitosVinculo.abrir
-
-    def test_escolhas_exclusivas_com_candidatos_iguais(self):
-        app = self.abrir()
-        base, plano = self.dados()
-        outro = base.iloc[0].to_dict()
-        outro.update(id_transacao='historico-2', descricao='Segunda compra no histórico')
-        app.session_state['base_teste'] = pd.concat([base, pd.DataFrame([outro])], ignore_index=True)
-        analise = app.session_state['importacao_analisada']
-        for item in analise['plano']:
-            item.update(destino='', revisar=True, candidatos=['historico-1', 'historico-2'])
-        analise['escolhas'] = {0:'PENDENTE', 1:'PENDENTE'}
-        app.run()
-        app.selectbox(key=self.prefixo+'_0').select('historico-1').run()
-        self.assertFalse(any('Compra no histórico' in o for o in app.selectbox(key=self.prefixo+'_1').options))
-        self.assertTrue(app.button(key='confirmar_importacao').disabled)
-        app.selectbox(key=self.prefixo+'_1').select('historico-2').run()
-        self.assertFalse(app.exception, str(app.exception))
-        self.assertFalse(app.button(key='confirmar_importacao').disabled)
-        self.assertEqual(app.dataframe[0].value['OK'].tolist(), ['✓','✓'])
-        self.assertEqual(app.selectbox(key=self.prefixo+'_0').value, 'historico-1')

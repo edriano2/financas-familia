@@ -95,7 +95,7 @@ def trocar_codigo(client_id, code, redirect_uri, verifier):
     if status != 200 or not dados.get("access_token"):
         detalhe = dados.get("error_description") or dados.get("error") or f"HTTP {status}"
         raise PluggyErro(f"Não consegui concluir a autorização ({detalhe}). "
-                         "Gere o link de novo na tela Importar.")
+                         "Gere o link de novo na tela Pluggy.")
     return dados
 
 
@@ -110,12 +110,12 @@ def renovar_token(client_id, refresh_token):
         if codigo == "invalid_client":
             raise PluggyErro(f"Pluggy recusou o cliente dos Secrets ({detalhe}). "
                              "O pluggy_client_id pode estar errado ou de um registro antigo: "
-                             "reconecte na tela Importar e cole as duas linhas novas nos Secrets.")
+                             "reconecte na tela Pluggy e cole as duas linhas novas nos Secrets.")
         if codigo == "invalid_grant":
             raise PluggyErro(f"Refresh token recusado ({detalhe}). Ele pode ter rotacionado "
-                             "ou expirado: reconecte na tela Importar e atualize os Secrets.")
+                             "ou expirado: reconecte na tela Pluggy e atualize os Secrets.")
         raise PluggyErro(f"Não consegui renovar a autorização do Pluggy ({detalhe}). "
-                         "Reconecte na tela Importar e atualize os Secrets.")
+                         "Reconecte na tela Pluggy e atualize os Secrets.")
     return dados  # access_token, refresh_token (pode rotacionar), expires_in
 
 
@@ -156,7 +156,7 @@ class Mcp:
                 pass
             if e.code in (401, 403):
                 raise PluggyErro(f"Pluggy recusou o acesso (HTTP {e.code}: {corpo or 'token vencido ou sem aprovação'}). "
-                                 "Reconecte na tela Importar.") from None
+                                 "Reconecte na tela Pluggy.") from None
             raise PluggyErro(f"Pluggy respondeu HTTP {e.code}: {corpo}") from None
         except (urllib.error.URLError, TimeoutError, OSError):
             raise PluggyErro("Sem conexão com o Pluggy.") from None
@@ -322,30 +322,40 @@ def buscar_tudo(access_token, de, ate, max_paginas=12, progresso=None):
             break
     progresso(0.90, "Consultando investimentos…")
     investimentos = 0.0
+    itens_inv = []
     try:
         inv = mcp.ferramenta("get_investments")
         lista = inv.get("investments") or inv.get("positions") or []
         investimentos = round(sum(float(i.get("balance") or i.get("amount") or 0)
                                   for i in lista), 2)
+        itens_inv = [{"nome": str(i.get("name") or i.get("type") or "Investimento"),
+                      "valor": float(i.get("balance") or i.get("amount") or 0)} for i in lista]
     except PluggyErro:
         pass
     progresso(0.95, "Finalizando consulta bancária…")
     return {"contas": saldos, "contas_por_id": contas_por_id,
             "transacoes": transacoes, "investimentos": investimentos,
+            "investimentos_itens": itens_inv,
             "buscado_em": time.time()}
 
 
 def resumir_saldos(dados):
     itau = bb = fatura = limite = 0.0
+    contas = []
     for a in dados["contas"]:
         inst = (a.get("institution") or "").lower()
         saldo = float(a.get("balance") or 0)
         if a.get("type") == "CREDIT" and "ita" in inst:
             fatura, limite = saldo, float(a.get("creditLimit") or limite)
         elif a.get("subtype") == "CHECKING_ACCOUNT":
-            if "brasil" in inst:
-                bb = saldo
-            elif "ita" in inst:
-                itau = saldo
+            banco = "Banco do Brasil" if "brasil" in inst else ("Itaú" if "ita" in inst else "")
+            if banco:
+                final = "".join(c for c in str(a.get("number") or "") if c.isdigit())[-4:]
+                contas.append({"banco": banco, "final": final, "saldo": saldo})
+            if banco == "Banco do Brasil":
+                bb += saldo
+            elif banco == "Itaú":
+                itau += saldo
     return {"itau_corrente": itau, "bb_corrente": bb, "fatura_aberta": fatura,
-            "limite": limite, "investimentos": dados.get("investimentos") or 0.0}
+            "limite": limite, "investimentos": dados.get("investimentos") or 0.0,
+            "contas": contas, "investimentos_itens": dados.get("investimentos_itens") or []}

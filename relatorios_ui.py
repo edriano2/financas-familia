@@ -74,6 +74,8 @@ def tela_relatorios_profissional(lancamentos, cartoes, mes, ocultar=False):
                                  format_func=lambda m: "Fluxo" if m == "Fluxo de Caixa" else m)
     st.caption(mes_br(mes, extenso=True))
     if modo != "Fluxo de Caixa":
+        st.markdown("**Resultado por Competência · Regime de Competência**")
+        st.caption("Receitas e despesas reconhecidas no período a que pertencem, independentemente da data de recebimento ou pagamento.")
         # Visão anual: compras/despesas e recebimentos são agrupados pela competência
         # derivada da data do lançamento (mes_ref), sem misturar pagamento de fatura.
         ano = int(mes[:4])

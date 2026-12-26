@@ -1,4 +1,4 @@
-"""Seção Pluggy (BB/Itaú) da tela Importar e conciliar.
+"""Seção Pluggy (BB/Itaú) da tela Pluggy.
 
 Busca saldos/movimentações e devolve um DataFrame no schema de importação
 para a prévia/conciliação existente — nada é gravado sem confirmação.
@@ -79,7 +79,7 @@ def concluir_conexao():
         st.session_state["pluggy_linhas_secrets"] = (
             f'pluggy_client_id = "{pendente["client_id"]}"\n'
             f'pluggy_refresh_token = "{tokens.get("refresh_token", "")}"')
-        st.session_state["pluggy_feedback"] = "Pluggy conectado. Cole as linhas, em Importar, nos Secrets."
+        st.session_state["pluggy_feedback"] = "Pluggy conectado. Cole as linhas, na tela Pluggy, nos Secrets."
     except pluggy.PluggyErro as erro:
         st.session_state["pluggy_feedback"] = str(erro)
     st.query_params.clear()

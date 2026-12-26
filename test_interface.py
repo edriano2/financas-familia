@@ -68,13 +68,6 @@ class Interface(unittest.TestCase):
         app = self.abrir("cartoes", perfil="Visualizador")
         self.assertFalse(any(s.label == "Operação" for s in app.selectbox))
 
-    @unittest.skip("importação de arquivos removida do app")
-    def test_tela_importacao(self):
-        app = self.abrir("lancar")
-        app.segmented_control(key="imp_modo_entrada").set_value("Importar arquivo").run()
-        self.assertEqual(len(app.exception), 0, str(app.exception))
-        self.assertTrue(any(s.label == "Cartão Itaú para o CSV e a fatura PDF" for s in app.selectbox))
-        self.assertEqual(len(app.get("file_uploader")), 1)
 
     def test_compra_parcelada_salva_total_exato(self):
         app = self.abrir("cartoes")
@@ -165,17 +158,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(len(app.exception), 0, str(app.exception))
         self.assertTrue(app.error)
 
-    def test_fechamento_de_mes_conferido(self):
-        app = self.abrir("cartoes")
-        self.dados_mock.return_value[0]["status_conciliacao"] = "Conciliado"
-        self.dados_mock.return_value[0]["mes_fatura"] = "2026-11"
-        self.faturas_mock.return_value = pd.DataFrame([dict(cartao="Master Itaú", mes_fatura="2026-11", fechamento="2026-11-04",
-            vencimento="2026-11-11", total_fatura=100., limite_total=1000., limite_utilizado=100., total_futuro=0., status="Conferida", arquivo_origem="teste.pdf", hash_arquivo="teste")])
-        app.run()
-        self.assertEqual(len(app.exception), 0, str(app.exception))
-        with patch.object(gs, "salvar_fatura") as salvar:
-            next(b for b in app.button if b.label == "Concluir conciliação do mês").click().run()
-            self.assertEqual(salvar.call_args.args[0]["status"], "Mês conciliado")
 
 
 if __name__ == "__main__":

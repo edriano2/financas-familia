@@ -3,8 +3,6 @@ import re
 import hashlib
 from datetime import datetime
 import pandas as pd
-import pdfplumber
-from ofxparse import OfxParser
 
 
 def gerar_hash_transacao(data_str: str, descricao: str, valor: float, conta: str, fitid: str = "") -> str:
@@ -15,20 +13,6 @@ def gerar_hash_transacao(data_str: str, descricao: str, valor: float, conta: str
     return hashlib.sha256(base.encode("utf-8")).hexdigest()[:16]
 
 
-def _normalizar_ofx(file_bytes: bytes) -> io.BytesIO:
-    for enc in ("utf-8", "latin-1", "cp1252"):
-        try:
-            texto = file_bytes.decode(enc)
-            break
-        except UnicodeDecodeError:
-            continue
-    else:
-        texto = file_bytes.decode("latin-1", errors="ignore")
-
-    idx = texto.find("<OFX>")
-    if idx != -1:
-        texto = texto[idx:]
-    return io.BytesIO(texto.encode("utf-8"))
 
 
 def _identidade_conta_ofx(account):
@@ -45,57 +29,8 @@ def eh_pagamento_fatura_itau(descricao):
         "fatura paga personnalite", "fatura paga personalite", "fatura person mc black", "pers black 3619 7399"))
 
 
-def parse_ofx(file_bytes: bytes, nome_conta: str, nome_arquivo: str, titular_padrao: str = "Família / Casa") -> pd.DataFrame:
-    buffer = _normalizar_ofx(file_bytes)
-    ofx = OfxParser.parse(buffer)
-    registros = []
-
-    for account in ofx.accounts:
-        for tx in account.statement.transactions:
-            valor_raw = float(tx.amount)
-            data_dt = tx.date
-            data_str = data_dt.strftime("%Y-%m-%d")
-            mes_ref = data_dt.strftime("%Y-%m")
-            desc = (tx.memo or tx.payee or "Lançamento OFX").strip()
-            tipo = "Receita" if valor_raw > 0 else "Despesa"
-            valor_abs = abs(valor_raw)
-            pagamento_fatura = tipo == "Despesa" and eh_pagamento_fatura_itau(desc)
-
-            registros.append({
-                "id_transacao": gerar_hash_transacao(data_str, desc, valor_abs, nome_conta, getattr(tx, "id", "")),
-                "data": data_str,
-                "mes_ref": mes_ref,
-                "conta": nome_conta,
-                "titular": titular_padrao,
-                "descricao": desc,
-                "valor": round(valor_abs, 2),
-                "tipo": tipo,
-                "categoria": "Pagamento de fatura" if pagamento_fatura else "A Classificar",
-                "subcategoria": "Geral",
-                "arquivo_origem": nome_arquivo,
-                "origem_importacao": "OFX",
-                "chave_origem": str(getattr(tx, "id", "")),
-                "conta_origem": nome_conta,
-                "conta_bancaria_id": _identidade_conta_ofx(account),
-                "status_conciliacao": "Pagamento identificado" if pagamento_fatura else "",
-            })
-
-    return pd.DataFrame(registros)
 
 
-def parse_pdf_fatura(
-    file_bytes: bytes,
-    nome_conta: str,
-    nome_arquivo: str,
-    ano_padrao: int,
-    titular_padrao: str = "Família / Casa",
-) -> pd.DataFrame:
-    from conciliacao import ler_fatura_itau
-    resultado = ler_fatura_itau(file_bytes, nome_conta, nome_arquivo, titular_padrao)
-    df = resultado["atuais"].copy()
-    df.attrs["fatura"] = resultado["fatura"]
-    df.attrs["futuros"] = resultado["futuros"]
-    return df
 
 
 def aplicar_regras_classificacao(df: pd.DataFrame, df_regras: pd.DataFrame) -> pd.DataFrame:
@@ -166,169 +101,6 @@ def _parse_valor_flexivel(val_raw) -> float | None:
     return -abs(num) if negativo else num
 
 
-def parse_csv_extrato(
-    file_bytes: bytes,
-    nome_conta: str,
-    nome_arquivo: str,
-    ano_padrao: int,
-    titular_padrao: str = "Família / Casa",
-) -> pd.DataFrame:
-    texto = ""
-    for enc in ("utf-8-sig", "utf-8", "latin-1", "cp1252"):
-        try:
-            texto = file_bytes.decode(enc)
-            break
-        except UnicodeDecodeError:
-            continue
-    else:
-        texto = file_bytes.decode("latin-1", errors="ignore")
-
-    linhas = [ln for ln in texto.splitlines() if ln.strip()]
-    if not linhas:
-        return pd.DataFrame()
-
-    candidatos = [";", ",", "\t", "|"]
-    amostra = "\n".join(linhas[:10])
-    sep = max(candidatos, key=lambda d: amostra.count(d))
-    if amostra.count(sep) == 0:
-        sep = ","
-
-    df_raw = pd.read_csv(
-        io.StringIO(texto),
-        sep=sep,
-        dtype=str,
-        keep_default_na=False,
-        engine="python",
-    )
-    if df_raw.empty:
-        return pd.DataFrame()
-
-    cols_norm = {str(c).strip().lower(): c for c in df_raw.columns}
-
-    def achar_coluna(candidatos_nomes: list[str], excluir: set[str] | None = None) -> str | None:
-        excl = excluir or set()
-        for cand in candidatos_nomes:
-            for k, orig in cols_norm.items():
-                if orig in excl:
-                    continue
-                if k == cand:
-                    return orig
-        for cand in candidatos_nomes:
-            for k, orig in cols_norm.items():
-                if orig in excl:
-                    continue
-                if cand in k:
-                    return orig
-        return None
-
-    col_data = achar_coluna(["data", "date", "dt", "lancamento", "lançamento", "movimento"])
-    col_desc_comp = achar_coluna(["descrição complementar", "descricao complementar", "complemento", "detalhe"])
-    col_desc = achar_coluna(
-        ["descrição", "descricao", "historico", "histórico", "estabelecimento", "memo", "título", "titulo"],
-        excluir={c for c in (col_desc_comp,) if c},
-    )
-    col_valor = achar_coluna(["valor", "amount", "vlr", "quantia", "preco", "preço"])
-    col_tipo = achar_coluna(["tipo", "natureza", "dc", "d/c", "credito", "crédito", "debito", "débito"])
-    col_subcat = achar_coluna(["sub-categoria", "subcategoria", "sub categoria", "subcategory"])
-    col_cat = achar_coluna(["categoria", "category"], excluir={c for c in (col_subcat,) if c})
-    col_inst = achar_coluna(["instituição", "instituicao", "banco", "instituicao financeira", "instituição financeira"])
-    col_origem = achar_coluna(["origem"])
-    col_agencia = achar_coluna(["agência", "agencia"])
-    col_conta_id = achar_coluna(["conta"], excluir={c for c in (col_agencia,) if c})
-    col_qtd_parc = achar_coluna(["quantidade de parcelas", "qtd parcelas", "total parcelas"])
-    col_num_parc = achar_coluna(["número da parcela", "numero da parcela", "parcela"])
-
-    if col_data is None and len(df_raw.columns) >= 3:
-        col_data = df_raw.columns[0]
-    if col_desc is None and len(df_raw.columns) >= 3:
-        col_desc = df_raw.columns[1] if df_raw.columns[1] != col_data else df_raw.columns[-1]
-    if col_valor is None and len(df_raw.columns) >= 3:
-        for c in reversed(list(df_raw.columns)):
-            if c not in (col_data, col_desc):
-                col_valor = c
-                break
-
-    if not col_data or not col_desc or not col_valor:
-        return pd.DataFrame()
-
-    conta_padrao = (nome_conta or "").strip()
-    registros = []
-
-    for _, r in df_raw.iterrows():
-        data_dt = _parse_data_flexivel(r.get(col_data, ""), ano_padrao)
-        if data_dt is None:
-            continue
-
-        desc = re.sub(r"\s+", " ", str(r.get(col_desc, "") or "")).strip()
-        if not desc:
-            continue
-        if any(p in desc.upper() for p in ["PAGAMENTO EFETUADO", "SALDO ANTERIOR", "SALDO FINAL", "TOTAL DA FATURA"]):
-            continue
-
-        if col_qtd_parc and col_num_parc:
-            q_parc = str(r.get(col_qtd_parc, "") or "").strip()
-            n_parc = str(r.get(col_num_parc, "") or "").strip()
-            if q_parc not in ("", "0") and n_parc not in ("", "0"):
-                rotulo_parc = f"({n_parc}/{q_parc})"
-                if rotulo_parc not in desc:
-                    desc = f"{desc} {rotulo_parc}"
-
-        valor_num = _parse_valor_flexivel(r.get(col_valor, ""))
-        if valor_num is None or valor_num == 0.0:
-            continue
-
-        tipo = "Receita" if valor_num > 0 else "Despesa"
-        if col_tipo and valor_num > 0:
-            t_txt = str(r.get(col_tipo, "") or "").strip().upper()
-            if any(x in t_txt for x in ["DESP", "DEB", "D"]):
-                tipo = "Despesa"
-            elif any(x in t_txt for x in ["REC", "CRED", "C"]):
-                tipo = "Receita"
-
-        inst_txt = re.sub(r"\s+", " ", str(r.get(col_inst, "") or "")).strip() if col_inst else ""
-        origem_txt = str(r.get(col_origem, "") or "").strip().lower() if col_origem else ""
-        comp_txt = re.sub(r"\s+", " ", str(r.get(col_desc_comp, "") or "")).strip() if col_desc_comp else ""
-
-        if inst_txt:
-            if "cart" in origem_txt and comp_txt:
-                conta_linha = (
-                    comp_txt
-                    if comp_txt.lower().startswith(inst_txt.lower())
-                    else f"{inst_txt} - {comp_txt}"
-                )
-            else:
-                conta_linha = inst_txt
-        elif "cart" in origem_txt and comp_txt:
-            conta_linha = f"{conta_padrao} - {comp_txt}" if conta_padrao else comp_txt
-        else:
-            conta_linha = conta_padrao or "Conta"
-
-        cat_csv = str(r.get(col_cat, "") or "").strip() if col_cat else ""
-        sub_csv = str(r.get(col_subcat, "") or "").strip() if col_subcat else ""
-
-        valor_abs = abs(float(valor_num))
-        data_str = data_dt.strftime("%Y-%m-%d")
-
-        registros.append({
-            "id_transacao": gerar_hash_transacao(data_str, desc, valor_abs, conta_linha),
-            "data": data_str,
-            "mes_ref": data_dt.strftime("%Y-%m"),
-            "conta": conta_linha,
-            "titular": titular_padrao,
-            "descricao": desc,
-            "valor": round(valor_abs, 2),
-            "tipo": tipo,
-            "categoria": cat_csv if cat_csv else "A Classificar",
-            "subcategoria": sub_csv if sub_csv else "Geral",
-            "arquivo_origem": nome_arquivo,
-            "origem_importacao": "CSV Multibanco",
-            "conta_origem": conta_linha,
-            "parcela_atual": n_parc if col_qtd_parc and col_num_parc else "",
-            "parcelas_total": q_parc if col_qtd_parc and col_num_parc else "",
-            "conta_bancaria_id": (str(r.get(col_agencia, "")).strip() + ":" + str(r.get(col_conta_id, "")).strip()) if origem_txt == "conta" else "",
-        })
-
-    return pd.DataFrame(registros)
 
 
 def eh_resgate_investimento(row) -> bool:

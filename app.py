@@ -36,7 +36,9 @@ if _erros_instalacao:
     st.caption("app.py, sqlite_services.py e os demais módulos Python precisam estar juntos na pasta configurada para iniciar o aplicativo. Não envie seu arquivo local de Secrets ao repositório.")
     st.stop()
 
-from financeiro import hoje_local, preparar, resolver_cartao, nome_agrupado, ajustar_competencias, saudacao_local, grupo_conta, filtrar_conta, ultimos_gastos
+from bancos import nome_exibicao
+from relatorios import detalhar_dre
+from financeiro import resumo_faturas, hoje_local, preparar, resolver_cartao, nome_agrupado, ajustar_competencias, saudacao_local, grupo_conta, filtrar_conta, ultimos_gastos
 from bancos import logo_banco
 from detalhes_ui import detalhes_lancamentos, detalhes_gastos
 from ptbr import entrada_moeda, mes_br, data_br
@@ -1305,6 +1307,18 @@ def renderizar_secao_alterar_propria_senha(usuario_logado: str):
 
 
 
+def _realizados(df):
+    if "status_conciliacao" not in df:
+        return df
+    return df[~df["status_conciliacao"].fillna("").eq("Previsto")]
+
+
+def titulo_competencia():
+    st.subheader("Resultado por Competência")
+    st.markdown("**Regime de Competência**")
+    st.caption("Receitas e despesas reconhecidas no período a que pertencem, independentemente da data de recebimento ou pagamento.")
+
+
 def renderizar_inicio(
     nome_usuario: str,
     perfil_usuario: str,
@@ -1323,6 +1337,11 @@ def renderizar_inicio(
     meses_disponiveis = meses_com_dados if meses_com_dados else [mes_atual]
     if mes_atual not in meses_disponiveis:
         meses_disponiveis = sorted(list(set(meses_disponiveis + [mes_atual])), reverse=True)
+
+    from financeiro import itens_faturas
+    historico_base = st.session_state.get("historico_financeiro", df_lanc)
+    meses_fatura = set(itens_faturas(historico_base, df_cartoes)["_mes_fatura"]) - {""}
+    meses_disponiveis = sorted(set(meses_disponiveis) | meses_fatura, reverse=True)
 
     if "mes_sel_painel" not in st.session_state or st.session_state["mes_sel_painel"] not in meses_disponiveis:
         ultimo_imp = st.session_state.get("ultimo_mes_importado")
@@ -1373,43 +1392,82 @@ def renderizar_inicio(
     meta_total = float(df_orc["limite_mensal"].sum()) if not df_orc.empty else 0.0
 
     _s = saldos() or {}
-    _contas_saldo = [(nome, float(_s.get(chave) or 0)) for nome, chave in
-                     (("Itaú", "itau_corrente"), ("Banco do Brasil", "bb_corrente"))
-                     if abs(float(_s.get(chave) or 0)) > 0.005]
-    if _contas_saldo:
-        _total_saldos = sum(v for _, v in _contas_saldo)
-        _fig_saldos = px.pie(names=[n for n, _ in _contas_saldo], values=[v for _, v in _contas_saldo],
-                             hole=.68, color_discrete_sequence=["#123B8A", "#16A36A", "#F59E0B", "#8B5CF6"])
-        _fig_saldos.update_traces(textinfo="label+percent", textposition="outside",
-                                  hovertemplate="%{label}<br>R$ %{value:,.2f}<extra></extra>")
-        _fig_saldos.update_layout(height=250, showlegend=False, margin=dict(l=12,r=12,t=12,b=12),
-                                  annotations=[dict(text=f"Saldo atual<br>{formatar_brl(_total_saldos, ocultar_valores)}",
-                                                     x=.5,y=.5,showarrow=False,font=dict(size=14))])
-        st.markdown("**Saldos das contas conectadas**")
-        st.plotly_chart(_fig_saldos, use_container_width=True, config=PLOTLY_CONFIG)
-    else:
-        st.info("Conecte ou atualize suas contas bancárias para visualizar os saldos.")
-    st.metric("Total dos cartões", formatar_brl(float(_s.get("fatura_aberta") or 0), ocultar_valores))
+    ano = int(mes_sel[:4])
+    d1, d2 = st.columns(2)
+    ini = d1.date_input("Data inicial", value=date(ano, 1, 1), format="DD/MM/YYYY", key=f"home_ini_{ano}")
+    fim = d2.date_input("Data final", value=date(ano, 12, 31), format="DD/MM/YYYY", key=f"home_fim_{ano}")
+    if ini > fim:
+        st.warning("A data inicial é posterior à final. Ajuste o período.")
 
-    # 1. Cartão principal: o resultado do mês
-    nao_operacional = float(resgates_mes) + float(transf_mes)
-    rodape_hero = (
-        f"Fora do resultado: resgates e transferências ({formatar_brl(nao_operacional, ocultar_valores)})"
-        if nao_operacional > 0
-        else f"Atualizado {hora_sync}"
-    )
+    def _linha(rotulo, valor, banco=None):
+        logo = f'<img class="mb-bank-img-sm" src="{logo_banco(banco)}" alt=""/> ' if banco else ""
+        st.markdown(f'<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0">'
+                    f'<span>{logo}{html.escape(rotulo)}</span><strong>{formatar_brl(valor, ocultar_valores)}</strong></div>',
+                    unsafe_allow_html=True)
+
+    st.markdown('<div class="sec-title">Saldos</div>', unsafe_allow_html=True)
+    with cartao():
+        contas = _s.get("contas") or [{"banco": b, "final": "", "saldo": _s[k]} for b, k in
+                  (("Itaú", "itau_corrente"), ("Banco do Brasil", "bb_corrente")) if _s.get(k)]
+        for c in contas:
+            _linha(c["banco"] + (f" · final {c['final']}" if c["final"] else ""), float(c["saldo"]), c["banco"])
+        if contas:
+            _linha("Total", sum(float(c["saldo"]) for c in contas))
+            st.caption("Saldo da última sincronização; não muda com o filtro de mês.")
+        else:
+            st.caption("Sincronize suas contas para ver os saldos.")
+
+    resumo = resumo_faturas(historico_base, df_cartoes, mes_sel, faturas=st.session_state.get("faturas_conciliadas"))
+    st.markdown(f'<div class="sec-title">Faturas a pagar em {html.escape(mes_extenso)}</div>', unsafe_allow_html=True)
+    with cartao():
+        if resumo.empty:
+            st.caption("Nenhum cartão cadastrado.")
+        else:
+            for _, f in resumo.iterrows():
+                _linha(f"{nome_exibicao(f['cartao'])} · vence {f['vencimento']:%d/%m} · {f['status']}", f["a_pagar"], f["cartao"])
+            _linha("Total a pagar", resumo["a_pagar"].sum())
+        soltos = historico_base[historico_base["categoria"].eq("Pagamento de fatura")]
+        if "cartao_fatura" in soltos:
+            soltos = soltos[soltos["cartao_fatura"].fillna("").eq("") & soltos["data"].astype(str).between(ini.isoformat(), fim.isoformat())]
+        if len(soltos):
+            st.warning(f"{len(soltos)} pagamento(s) de fatura no período sem cartão vinculado. Eles ainda não são descontados; vincule em Cartões.")
+
+    st.markdown('<div class="sec-title">Investimentos</div>', unsafe_allow_html=True)
+    with cartao():
+        itens = _s.get("investimentos_itens") or []
+        for i in itens:
+            _linha(nome_exibicao(i["nome"]), float(i["valor"]))
+        if itens or _s.get("investimentos"):
+            _linha("Total investido", float(_s.get("investimentos") or 0))
+        else:
+            st.caption("Sem dados de investimentos na última sincronização.")
+
+    st.markdown('<div class="sec-title">Evolução das faturas</div>', unsafe_allow_html=True)
+    meses_periodo = pd.period_range(ini, max(ini, fim), freq="M").strftime("%Y-%m").tolist()[:36]
+    totais = []
+    for m in meses_periodo:
+        r = resumo_faturas(historico_base, df_cartoes, m, faturas=st.session_state.get("faturas_conciliadas"))
+        totais.append(0.0 if r.empty else float(r["total"].sum()))
+    if ocultar_valores:
+        st.caption("Exiba os valores para ver o gráfico.")
+    else:
+        fig = px.bar(x=[f"{m[5:]}/{m[2:4]}" for m in meses_periodo], y=totais, color_discrete_sequence=["#123B8A"])
+        fig.update_layout(height=240, margin=dict(l=8, r=8, t=8, b=8), xaxis_title=None, yaxis_title=None,
+                          xaxis_type="category", separators=",.")
+        fig.update_traces(hovertemplate="%{x}<br>R$ %{y:,.2f}<extra></extra>")
+        st.plotly_chart(fig, width="stretch", config=PLOTLY_CONFIG, key="home_evolucao_faturas")
+        st.caption("Valor total de cada fatura por mês de vencimento.")
+
+    # Resultado: mesma regra do DRE, só com lançamentos realizados.
+    res = detalhar_dre(_realizados(df_lanc), df_cartoes, mes_sel, st.session_state.get("rateios_financeiros"))
+    rec_mes, desp_mes, saldo_mes = res["renda"], res["despesas"], res["sobra"]
+
     st.markdown(
-        f"""
-        <div class="hero">
-            <div class="hero-label">Resultado de {html.escape(mes_extenso)}</div>
-            <div class="hero-value">{formatar_brl(saldo_mes, ocultar_valores)}</div>
-            <div class="hero-split">
-                <div class="hero-chip"><small>Entrou</small><strong>{formatar_brl(rec_mes, ocultar_valores)}</strong></div>
-                <div class="hero-chip"><small>Saiu</small><strong>{formatar_brl(desp_mes, ocultar_valores)}</strong></div>
-            </div>
-            <div class="hero-foot">{html.escape(rodape_hero)}</div>
-        </div>
-        """,
+        f"""<div class="hero"><div class="hero-label">Resultado por Competência · {html.escape(mes_extenso)}</div>
+<div class="hero-value">{formatar_brl(saldo_mes, ocultar_valores)}</div><div class="hero-split">
+<div class="hero-chip"><small>Receitas</small><strong>{formatar_brl(rec_mes, ocultar_valores)}</strong></div>
+<div class="hero-chip"><small>Despesas</small><strong>{formatar_brl(desp_mes, ocultar_valores)}</strong></div></div>
+<div class="hero-foot">Regime de Competência</div></div>""",
         unsafe_allow_html=True,
     )
 
@@ -1481,7 +1539,8 @@ def renderizar_inicio(
         st.markdown('<div class="sec-title">Últimas movimentações</div>', unsafe_allow_html=True)
         origem = st.segmented_control("Origem dos gastos", ["Contas e cartões", "Só contas", "Só cartões"], default="Contas e cartões", key="home_origem_gastos")
         historico = st.session_state.get("historico_financeiro", df_lanc)
-        df_rec_tx = ultimos_gastos(historico, df_cartoes, mes_sel, origem or "Contas e cartões")
+        no_periodo = historico[historico["data"].astype(str).between(ini.isoformat(), fim.isoformat())]
+        df_rec_tx = ultimos_gastos(no_periodo, df_cartoes, mes_sel, origem or "Contas e cartões")
         st.caption("Últimos gastos efetivos de contas e cartões, até o mês selecionado. Parcelas futuras e pagamento de fatura ficam fora desta lista.")
         blocos_u = []
         for _, r in df_rec_tx.iterrows():
@@ -1506,34 +1565,8 @@ def renderizar_inicio(
     _bloco_top_categorias()
     _bloco_ultimas_movimentacoes()
 
-    with cartao():
-        st.markdown("**Faturas mês a mês · ano corrente**")
-        try:
-            from financeiro import itens_faturas
-            _fat_hist = itens_faturas(st.session_state.get("historico_financeiro", df_lanc), df_cartoes)
-            _ano_corrente = hoje_local().year
-            _fat_hist = _fat_hist[(_fat_hist["_mes_fatura"].str.startswith(str(_ano_corrente))) &
-                                  (_fat_hist["_cartao"].ne("")) & (~_fat_hist["_pagamento"])].copy()
-            _fat_hist["valor_fatura"] = _fat_hist["valor"].where(_fat_hist["tipo"].eq("Despesa"), -_fat_hist["valor"])
-            _serie_fat = _fat_hist.groupby("_mes_fatura", as_index=False)["valor_fatura"].sum()
-            _serie_fat = _serie_fat.rename(columns={"_mes_fatura":"Mês", "valor_fatura":"Fatura"})
-            _meses_ano = [f"{_ano_corrente}-{m:02d}" for m in range(1,13)]
-            _serie_fat = pd.DataFrame({"Mês":_meses_ano}).merge(_serie_fat, on="Mês", how="left").fillna({"Fatura":0})
-            _serie_fat["Mês"] = _serie_fat["Mês"].str[5:].map(lambda x: ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"][int(x)-1])
-            _fig_fat = px.line(_serie_fat, x="Mês", y="Fatura", markers=True)
-            _fig_fat.update_traces(line=dict(color="#126B50", width=3), marker=dict(size=9),
-                                   fill="tozeroy", hovertemplate="%{x}<br>R$ %{y:,.2f}<extra></extra>")
-            _fig_fat.update_layout(height=245, margin=dict(l=8,r=8,t=12,b=8), showlegend=False,
-                                   yaxis_title=None, xaxis_title=None)
-            st.plotly_chart(_fig_fat, use_container_width=True, config=PLOTLY_CONFIG)
-        except Exception as _erro_graf_fatura:
-            st.caption(f"Não foi possível montar a série mensal: {_erro_graf_fatura}")
-        st.markdown("**Faturas do mês selecionado**")
-        cards_faturas(st.session_state.get("historico_financeiro", df_lanc), df_cartoes, mes_sel, ocultar_valores)
-        st.button("Acompanhar e pagar faturas", key="home_faturas", width="stretch",
-                  on_click=_definir_tela, args=("cartoes",))
-
-
+    st.button("Acompanhar e pagar faturas", key="home_faturas", width="stretch",
+              on_click=_definir_tela, args=("cartoes",))
 
 def _abrir_relatorio(tipo):
     st.session_state["tipo_relatorio"] = tipo
@@ -1711,6 +1744,7 @@ elif menu_ativo == "analises":
     mes_sel = st.session_state["mes_sel_painel"]
     idx_mes = meses_disponiveis.index(mes_sel)
 
+    titulo_competencia()
     titular_sel = "Todos"
     opcoes_conta = ["Todas"] + sorted({grupo_conta(c, df_cartoes) for c in df_lanc["conta"].dropna() if str(c).strip()})
     conta_sel = st.selectbox("Conta / Cartão", opcoes_conta, key="pill_filtro_conta")
@@ -1722,7 +1756,9 @@ elif menu_ativo == "analises":
         help="Separa resgates de cofrinho/aplicações e transferências para que resgates de aplicação não pareçam receita operacional.",
     )
 
-    df_mes = df_analise[df_analise["mes_ref"] == mes_sel].copy()
+    df_mes = _realizados(df_analise[df_analise["mes_ref"] == mes_sel]).copy()
+    # Pagar a fatura não é nova despesa: as compras já foram contadas.
+    df_mes = df_mes[df_mes["categoria"].ne("Pagamento de fatura")]
     if titular_sel != "Todos":
         df_mes = df_mes[df_mes["titular"] == titular_sel]
     if conta_sel != "Todas":
@@ -1745,6 +1781,11 @@ elif menu_ativo == "analises":
     if ocultar_nao_operacional and not df_mes_calc.empty:
         df_mes_calc = df_mes_calc[df_mes_calc["_fluxo_tipo"] == "Operacional"]
 
+    # Crédito no cartão é estorno: reduz a despesa em vez de virar receita.
+    if not df_mes_calc.empty:
+        estorno = df_mes_calc["tipo"].eq("Receita") & df_mes_calc["conta"].map(lambda c: bool(resolver_cartao(c, df_cartoes)))
+        df_mes_calc.loc[estorno, "valor"] *= -1
+        df_mes_calc.loc[estorno, "tipo"] = "Despesa"
     receitas = df_mes_calc[df_mes_calc["tipo"] == "Receita"]["valor"].sum()
     despesas = df_mes_calc[df_mes_calc["tipo"] == "Despesa"]["valor"].sum()
     saldo = receitas - despesas
@@ -1779,18 +1820,6 @@ elif menu_ativo == "analises":
         """,
         unsafe_allow_html=True,
     )
-
-    if resgates_aplic_total > 0 or transf_saidas_total > 0:
-        status_filtro = (
-            "desconsiderados do resultado operacional acima"
-            if ocultar_nao_operacional
-            else "incluídos no saldo bruto acima (ative o filtro para isolar)"
-        )
-        st.info(
-            f"🏦 **Movimentações não operacionais ({status_filtro}):** "
-            f"Resgates de Aplicação / Cofrinho: **{formatar_brl(resgates_aplic_total, ocultar_valores)}** • "
-            f"Transferências / Aplicações (incl. B3): **{formatar_brl(transf_saidas_total, ocultar_valores)}**."
-        )
 
     df_desp = df_mes_calc[df_mes_calc["tipo"] == "Despesa"].copy()
 
