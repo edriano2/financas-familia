@@ -17,7 +17,7 @@ def _concluir_edicao():
 
 
 def tela_editar_lancamento(visiveis, todos, mapa, rateios, ocultar=False, tid=None):
-    from google_services import reescrever_lancamentos, salvar_rateio, salvar_regras_tabela
+    from sqlite_services import reescrever_lancamentos, salvar_rateio, salvar_regras_tabela
     from telas_financeiras import brl
     if visiveis.empty:
         st.info("Nenhum lançamento corresponde aos filtros.")
@@ -50,7 +50,7 @@ def tela_editar_lancamento(visiveis, todos, mapa, rateios, ocultar=False, tid=No
             elif sub_nova in mapa.get(cat_nova, []):
                 st.info("Essa categoria e subcategoria já estão cadastradas.")
             else:
-                from google_services import adicionar_categoria_subcategoria
+                from sqlite_services import adicionar_categoria_subcategoria
                 adicionar_categoria_subcategoria(cat_nova, sub_nova, transacao["tipo"])
                 st.session_state["categoria_recente_edicao"] = (tid, cat_nova, sub_nova)
                 st.session_state["feedback_operacao"] = "Cadastro concluído. Salve o lançamento para aplicar a categoria selecionada."
@@ -125,7 +125,7 @@ def tela_editar_lancamento(visiveis, todos, mapa, rateios, ocultar=False, tid=No
             df.loc[df["id_transacao"].astype(str).eq(tid), ["categoria", "subcategoria", "classificacao_manual"]] = [cat, sub, "Sim"]
             reescrever_lancamentos(df)
             if aprender:
-                from google_services import _ler_todas_abas_batch
+                from sqlite_services import _ler_todas_abas_batch
                 regras = _ler_todas_abas_batch()[0]["Regras_De_Para"].copy()
                 nova = dict(palavra_chave=transacao["descricao"], categoria=cat, subcategoria=sub, modo="Exato", prioridade=10,
                             conta=transacao["conta"], tipo=transacao["tipo"], ativo="Sim", categoria_origem="", subcategoria_origem="")
@@ -152,7 +152,7 @@ def dialogo_lancamento(tid, todos, mapa, rateios, ocultar=False):
 
 
 def tela_depara(regras, lancamentos, mapa, pode_editar=True, ocultar=False):
-    from google_services import salvar_regras_tabela, reescrever_lancamentos
+    from sqlite_services import salvar_regras_tabela, reescrever_lancamentos
     st.subheader("Regras inteligentes de classificação")
     st.caption("Ignora acentos, maiúsculas e diferenças de pontuação. Menor prioridade numérica vence; depois, prevalecem o escopo mais específico e a expressão mais precisa. Empates com destinos diferentes são sinalizados para revisão.")
     df = regras.copy().fillna("").reindex(columns=REGRA_COLUNAS, fill_value="")

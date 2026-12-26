@@ -116,7 +116,7 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
         selecionadas = faturas[faturas["mes_fatura"].eq(mes)]
         for _, f in selecionadas.iterrows():
             from importacao_ui import conferir_fatura
-            from google_services import salvar_fatura, reescrever_lancamentos
+            from sqlite_services import salvar_fatura, reescrever_lancamentos
             soma, pendencias = conferir_fatura(lancamentos, cartoes, f)
             with st.container(border=True):
                 st.markdown(f"**Concluir conciliação de {f['cartao']} — {mes[5:]}/{mes[:4]}**")
@@ -160,7 +160,7 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
             if candidatos.empty:
                 st.caption("Nenhum débito bancário disponível.")
             else:
-                from google_services import reescrever_lancamentos
+                from sqlite_services import reescrever_lancamentos
                 with st.form("vinculo_pagamento"):
                     idx = st.selectbox("Lançamento existente", candidatos.index.tolist(), format_func=lambda i: f"{data_br(candidatos.loc[i, 'data'])} · {candidatos.loc[i, 'conta']} · {candidatos.loc[i, 'descricao']} · {brl(candidatos.loc[i, 'valor'], ocultar)}")
                     cartao = st.selectbox("Cartão pago", configs["cartao"].tolist())

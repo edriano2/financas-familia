@@ -108,17 +108,17 @@ class RegrasFinanceiras(unittest.TestCase):
         self.assertTrue(m.empty)
 
     def test_persistencia_preserva_vinculos(self):
-        import google_services as gs
-        ws = MagicMock()
-        sheet = MagicMock()
-        sheet.worksheet.return_value = ws
+        import os, tempfile
+        import sqlite_services as gs
         d = lanc(conta="Banco", cartao_fatura="Master Itaú", mes_fatura="2026-11")
-        with patch.object(gs, "_abrir_planilha", return_value=sheet):
-            gs.salvar_lancamentos(pd.DataFrame([d]))
-            self.assertEqual(ws.append_rows.call_args.args[0][0][11:13], ["Master Itaú", "2026-11"])
-            gs.reescrever_lancamentos(pd.DataFrame([d]))
-            self.assertEqual(ws.update.call_args.kwargs["values"][1][11:13], ["Master Itaú", "2026-11"])
-
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ, {"FINANCAS_DB": os.path.join(tmp, "t.db")}):
+                gs.salvar_lancamentos(pd.DataFrame([d]))
+                lidos = gs._ler_todas_tabelas()[0]["Lancamentos"]
+                self.assertEqual(lidos.iloc[0][["cartao_fatura", "mes_fatura"]].tolist(), ["Master Itaú", "2026-11"])
+                gs.reescrever_lancamentos(pd.DataFrame([d]))
+                lidos = gs._ler_todas_tabelas()[0]["Lancamentos"]
+                self.assertEqual(lidos.iloc[0][["cartao_fatura", "mes_fatura"]].tolist(), ["Master Itaú", "2026-11"])
 
 if __name__ == "__main__":
     unittest.main()

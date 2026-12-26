@@ -123,7 +123,7 @@ AMOSTRAS = Path.home() / "Downloads"
 class ArquivosFornecidos(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from google_services import ABAS_PADRAO
+        from sqlite_services import ABAS_PADRAO
         cls.c = cartoes()
         cls.regras = pd.DataFrame(columns=REGRA_COLUNAS)
         cls.vazio = pd.DataFrame(columns=ABAS_PADRAO["Lancamentos"])

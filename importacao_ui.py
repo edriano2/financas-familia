@@ -9,6 +9,7 @@ from financeiro import agrupar_cartoes, resolver_cartao, hoje_local, mudar_mes
 from datetime import date
 from ptbr import data_br, mes_br, moeda_br, tabela_br
 from parsers import parse_csv_extrato, parse_ofx, aplicar_regras_classificacao
+from pluggy_ui import secao_pluggy
 
 
 def assinatura(df):
@@ -55,9 +56,9 @@ def conferir_fatura(df, cartoes, fatura):
     return soma, pendentes
 
 
-def tela_importacao(existentes, cartoes, regras, ocultar=False):
-    from google_services import (reescrever_lancamentos, salvar_fatura, carregar_dados,
-                                 carregar_faturas, upload_arquivo_drive)
+def tela_importacao(existentes, cartoes, regras, ocultar=False, eh_admin=False):
+    from sqlite_services import (reescrever_lancamentos, salvar_fatura, carregar_dados,
+                                 carregar_faturas, arquivar_arquivo_local)
     st.subheader("Importar e conciliar")
     st.caption("Durante o mês: envie o CSV Multibanco completo quantas vezes precisar. Depois: envie o PDF da fatura Itaú para conferir as compras e parcelas. Use OFX para complementar a conta corrente.")
     etapa_anterior = st.session_state.get("importacao_analisada") or {}
@@ -69,6 +70,18 @@ def tela_importacao(existentes, cartoes, regras, ocultar=False):
     if not opcoes:
         st.info("Cadastre o cartão em Mais → Cartões para importar compras ou faturas. OFX de conta corrente pode ser importado normalmente.")
     arquivo = st.file_uploader("CSV Multibanco, OFX conta corrente ou PDF fatura Itaú", type=["csv", "ofx", "pdf"], key="import_arquivo")
+    dados_pluggy = secao_pluggy(cartao, eh_admin=eh_admin, ocultar=ocultar)
+    if dados_pluggy is not None and not dados_pluggy.empty:
+        try:
+            dados = padronizar_importacao(dados_pluggy, cartoes, cartao)
+            dados = aplicar_regras_classificacao(dados, regras)
+            dados = vincular_pagamentos_ofx(dados, existentes, cartoes, st.session_state.get("faturas_conciliadas"))
+            st.session_state["importacao_analisada"] = dict(
+                plano=planejar_importacao(existentes, dados, cartoes), fatura=None,
+                assinatura=assinatura(existentes), assinatura_cartoes=assinatura(cartoes),
+                conteudo=b"pluggy", nome="pluggy.json", conta=conta, cartao=cartao)
+        except Exception as erro:
+            st.error(f"Não foi possível preparar a importação do Pluggy: {erro}")
     if arquivo and st.button("Analisar arquivo", type="primary", key="analisar_importacao", width="stretch"):
         st.session_state.pop("importacao_analisada", None)
         prefixo = "revisar_" + hashlib.sha256(arquivo.getvalue()).hexdigest()[:12] + "_"
@@ -282,9 +295,9 @@ def tela_importacao(existentes, cartoes, regras, ocultar=False):
                     _, pendentes = conferir_fatura(proposta, cartoes, existente)
                     if pendentes and existente["status"] == "Mês conciliado":
                         salvar_fatura({**existente.to_dict(), "status": "Revisar pendências"})
-            mime = {".csv": "text/csv", ".pdf": "application/pdf", ".ofx": "application/x-ofx"}[Path(analise["nome"]).suffix.lower()]
+            mime = {".csv": "text/csv", ".pdf": "application/pdf", ".json": "application/json", ".ofx": "application/x-ofx"}[Path(analise["nome"]).suffix.lower()]
             try:
-                _, aviso = upload_arquivo_drive(analise["conteudo"], analise["nome"], mime,
+                _, aviso = arquivar_arquivo_local(analise["conteudo"], analise["nome"], mime,
                                                 fatura["mes_fatura"] if fatura else hoje_local().strftime("%Y-%m"))
             except Exception:
                 aviso = "Os dados foram gravados; o arquivo não pôde ser arquivado no Drive."

@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 import pandas as pd
 from streamlit.testing.v1 import AppTest
-import google_services as gs
+import sqlite_services as gs
 from test_financeiro import cartoes, lanc
 
 

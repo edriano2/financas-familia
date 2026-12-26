@@ -109,7 +109,7 @@ def tela_relatorios_profissional(lancamentos, cartoes, mes, ocultar=False):
                 editado = st.data_editor(base, hide_index=True, width="stretch", disabled=["categoria"], key="organizar_grupos_gastos",
                     column_config={"categoria": "Categoria", "grupo": st.column_config.SelectboxColumn("Grupo de gastos", options=GRUPOS_GASTOS, required=True)})
                 if st.button("Salvar organização dos gastos", key="salvar_grupos_gastos"):
-                    from google_services import salvar_grupos_gastos
+                    from sqlite_services import salvar_grupos_gastos
                     # Preserva categorias antigas que não aparecem no período carregado.
                     manter = grupos_salvos[~grupos_salvos["categoria"].isin(editado["categoria"])]
                     salvar_grupos_gastos(pd.concat([manter, editado], ignore_index=True))

@@ -113,14 +113,14 @@ else:
         self.assertEqual(app.dataframe[0].value.iloc[0]["Situação"], "Incluir como novo")
 
     def test_confirmar_grava_a_proposta_atualizada_uma_vez(self):
-        import google_services as gs
+        import sqlite_services as gs
         app = self.abrir()
         base, _ = self.dados()
         app.selectbox(key=self.prefixo + "_0").select("NOVO").run()
         with patch.object(gs, "reescrever_lancamentos") as salvar, \
              patch.object(gs, "carregar_dados", return_value=(base, None, None, None, None, cartoes())), \
              patch.object(gs, "carregar_faturas", return_value=pd.DataFrame()), \
-             patch.object(gs, "upload_arquivo_drive", return_value=("", "")):
+             patch.object(gs, "arquivar_arquivo_local", return_value=("", "")):
             app.button(key="confirmar_importacao").click().run()
         self.assertEqual(len(app.exception), 0, str(app.exception))
         salvar.assert_called_once()

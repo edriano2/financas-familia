@@ -79,7 +79,7 @@ class PainelCartoes(unittest.TestCase):
         self.assertFalse(app.exception, str(app.exception))
 
     def test_cria_categoria_no_editor_e_seleciona(self):
-        import google_services as gs
+        import sqlite_services as gs
         app = self.abrir('extrato')
         next(b for b in app.button if b.label == 'Editar').click().run()
         next(i for i in app.text_input if i.label == 'Nome da nova categoria').input('Pets')

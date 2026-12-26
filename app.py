@@ -13,7 +13,7 @@ import streamlit as st
 # Uma atualização parcial deve mostrar a correção necessária, sem traceback oculto.
 import importlib as _importlib
 
-_CONTRATOS_INSTALACAO = {'financeiro': ('hoje_local', 'preparar', 'resolver_cartao', 'nome_agrupado', 'ajustar_competencias', 'saudacao_local', 'grupo_conta', 'filtrar_conta', 'ultimos_gastos', 'agrupar_cartoes'), 'bancos': ('logo_banco',), 'detalhes_ui': ('detalhes_lancamentos', 'detalhes_gastos'), 'ptbr': ('entrada_moeda', 'mes_br', 'data_br'), 'extrato_ui': ('renderizar_extrato',), 'telas_financeiras': ('cards_faturas', 'tela_faturas', 'tela_relatorios', 'selecionar_mes'), 'importacao_ui': ('tela_importacao',), 'classificacao': ('aplicar_rateios',), 'classificacao_ui': ('tela_depara', 'tela_editar_lancamento'), 'google_services': ('adicionar_categoria_subcategoria', 'carregar_dados', 'carregar_faturas', 'carregar_rateios', 'carregar_grupos_gastos', 'carregar_usuarios', 'gerar_hash_senha', 'inferir_instituicao_por_nome', 'salvar_cartoes_tabela', 'salvar_categorias_tabela', 'salvar_lancamentos', 'salvar_orcamento_tabela', 'salvar_usuarios_tabela'), 'parsers': ('gerar_hash_transacao', 'classificar_natureza_fluxo'), 'relatorios': ('detalhar_dre', 'serie_caixa'), 'relatorios_ui': ('tela_relatorios_profissional',)}
+_CONTRATOS_INSTALACAO = {'financeiro': ('hoje_local', 'preparar', 'resolver_cartao', 'nome_agrupado', 'ajustar_competencias', 'saudacao_local', 'grupo_conta', 'filtrar_conta', 'ultimos_gastos', 'agrupar_cartoes'), 'bancos': ('logo_banco',), 'detalhes_ui': ('detalhes_lancamentos', 'detalhes_gastos'), 'ptbr': ('entrada_moeda', 'mes_br', 'data_br'), 'extrato_ui': ('renderizar_extrato',), 'telas_financeiras': ('cards_faturas', 'tela_faturas', 'tela_relatorios', 'selecionar_mes'), 'importacao_ui': ('tela_importacao',), 'classificacao': ('aplicar_rateios',), 'classificacao_ui': ('tela_depara', 'tela_editar_lancamento'), 'sqlite_services': ('adicionar_categoria_subcategoria', 'carregar_dados', 'carregar_faturas', 'carregar_rateios', 'carregar_grupos_gastos', 'carregar_usuarios', 'gerar_hash_senha', 'inferir_instituicao_por_nome', 'salvar_cartoes_tabela', 'salvar_categorias_tabela', 'salvar_lancamentos', 'salvar_orcamento_tabela', 'salvar_usuarios_tabela'), 'parsers': ('gerar_hash_transacao', 'classificar_natureza_fluxo'), 'relatorios': ('detalhar_dre', 'serie_caixa'), 'relatorios_ui': ('tela_relatorios_profissional',)}
 _erros_instalacao = []
 for _nome_modulo, _funcoes_exigidas in _CONTRATOS_INSTALACAO.items():
     try:
@@ -33,7 +33,7 @@ if _erros_instalacao:
     for _problema_instalacao in _erros_instalacao:
         st.write(_problema_instalacao)
     st.info("Substitua todos os arquivos do projeto pelo mesmo pacote, mantendo os Secrets configurados no Cloud. Depois reinicie o app.")
-    st.caption("app.py, google_services.py e os demais módulos Python precisam estar juntos na pasta configurada para iniciar o aplicativo. Não envie seu arquivo local de Secrets ao repositório.")
+    st.caption("app.py, sqlite_services.py e os demais módulos Python precisam estar juntos na pasta configurada para iniciar o aplicativo. Não envie seu arquivo local de Secrets ao repositório.")
     st.stop()
 
 from financeiro import hoje_local, preparar, resolver_cartao, nome_agrupado, ajustar_competencias, saudacao_local, grupo_conta, filtrar_conta, ultimos_gastos
@@ -45,7 +45,7 @@ from telas_financeiras import cards_faturas, tela_faturas, tela_relatorios
 from importacao_ui import tela_importacao
 from classificacao import aplicar_rateios
 from classificacao_ui import tela_depara, tela_editar_lancamento
-from google_services import (
+from sqlite_services import (
     adicionar_categoria_subcategoria,
     carregar_dados,
     carregar_faturas,
@@ -435,7 +435,7 @@ def verificar_acesso() -> bool:
     try:
         df_usuarios = carregar_usuarios()
     except Exception:
-        st.warning("Conexão temporariamente ocupada com o Google Sheets. Aguarde alguns segundos e tente de novo.")
+        st.warning("Não foi possível abrir o banco local. Aguarde alguns segundos e tente de novo.")
         if st.button("Tentar novamente", type="primary", key="login_retry"):
             st.cache_data.clear()
             st.rerun()
@@ -1619,7 +1619,7 @@ try:
     df_rateios = carregar_rateios()
     df_grupos_gastos = carregar_grupos_gastos()
 except Exception:
-    st.warning("A API do Google Sheets atingiu o limite temporário de leitura por minuto. Aguarde alguns segundos e tente de novo.")
+    st.warning("Não foi possível abrir o banco local. Aguarde alguns segundos e tente de novo.")
     if st.button("Recarregar dados", type="primary"):
         st.cache_data.clear()
         st.rerun()
@@ -1906,7 +1906,7 @@ elif menu_ativo == "lancar":
                     st.rerun()
 
     else:
-        tela_importacao(df_lanc, df_cartoes, df_regras, ocultar_valores)
+        tela_importacao(df_lanc, df_cartoes, df_regras, ocultar_valores, eh_admin=eh_admin)
 
 # ==============================================================================
 # TELA 3: EXTRATO (TIMELINE + LOGOTIPO DA INSTITUIÇÃO + EXCLUSÃO/EDIÇÃO)
