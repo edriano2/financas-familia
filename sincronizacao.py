@@ -132,17 +132,20 @@ def sincronizar_ao_abrir():
     from pluggy_ui import _credenciais
     if st.session_state.get("sincronizou") or not all(_credenciais()):
         return
+    barra = st.progress(0, text="Iniciando sincronização dos últimos 3 meses…")
     try:
-        barra = st.progress(0, text="Iniciando sincronização dos últimos 3 meses…")
         def atualizar(fracao, etapa):
             barra.progress(max(0, min(100, int(fracao * 100))), text=etapa)
         sucesso, mensagem = sincronizar(progresso=atualizar)
-        barra.progress(100, text="Sincronização concluída.")
         if sucesso:
             st.session_state["sincronizou"] = True
-            st.toast(mensagem)
+            barra.progress(100, text=mensagem)
+        else:
+            barra.empty()
+            st.warning(mensagem)
     except Exception as erro:
         # Não marcar como concluída: o usuário poderá tentar novamente.
+        barra.empty()
         st.warning(f"Não foi possível sincronizar agora: {erro}")
 
 

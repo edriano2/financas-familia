@@ -311,12 +311,9 @@ def injetar_estilo_mobills(
             'button[title*="Manage"], a[href*="share.streamlit.io"] '
             "{ display: none !important; visibility: hidden !important; }"
         )
-    st.markdown(
-        f"""<style>{css}</style>
-<div id="mb-live-sync-toast"><span>Sincronizando dados...</span>
-<div class="mb-live-thermo-pill"><div class="mb-live-thermo-fill"></div></div></div>""",
-        unsafe_allow_html=True,
-    )
+    # Um único indicador de sincronização é renderizado pelo Streamlit
+    # em sincronizacao.py. Não criar toast/termômetro fixo sobreposto aqui.
+    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
 
 
 def formatar_brl(valor: float, ocultar: bool = False) -> str:
@@ -370,7 +367,7 @@ TELAS_VALIDAS = {
     "inicio", "extrato", "lancar", "analises", "mais",
     "cartoes", "metas", "categorias", "depara", "conta", "relatorios", "usuarios",
 }
-TELAS_DO_MENU_MAIS = {"cartoes", "metas", "categorias", "depara", "conta", "relatorios", "usuarios"}
+TELAS_DO_MENU_MAIS = {"lancar", "cartoes", "metas", "categorias", "depara", "conta", "relatorios", "usuarios"}
 TITULOS_TELA = {
     "inicio": "Resumo do mês",
     "extrato": "Extrato",
@@ -572,8 +569,7 @@ def renderizar_navegacao(perfil_usr: str) -> str:
     pode_lancar = _perfil_pode_editar(perfil_usr)
 
     abas = [("inicio", "Início", "home"), ("extrato", "Extrato", "receipt_long")]
-    if pode_lancar:
-        abas.append(("lancar", "Lançar", "add_circle"))
+    # Novo lançamento fica dentro de Mais para simplificar a navegação inferior.
     abas.extend([("analises", "Análises", "donut_small"), ("mais", "Mais", "menu")])
 
     ativo = st.session_state.get("tela_ativa", "inicio")
@@ -1524,6 +1520,8 @@ def _abrir_relatorio(tipo):
 def renderizar_hub_mais(eh_admin: bool):
     with st.container(key="ff_menu_mais"):
         st.markdown('<div class="hub-group">Acompanhamento financeiro</div>', unsafe_allow_html=True)
+        if _perfil_pode_editar(st.session_state.get("perfil_usuario_logado", "")):
+            st.button("Novo lançamento", icon=":material/add_circle:", key="hub_btn_lancar", width="stretch", on_click=_definir_tela, args=("lancar",))
         st.button("Cartões e faturas", icon=":material/credit_card:", key="hub_btn_cartoes", width="stretch", on_click=_definir_tela, args=("cartoes",))
         st.button("DRE · Resultado e grupos de gastos", icon=":material/account_tree:", key="hub_relatorios", width="stretch", on_click=_abrir_relatorio, args=("DRE",))
         st.button("Fluxo · Entradas e saídas", icon=":material/stacked_line_chart:", key="hub_fluxo_caixa", width="stretch", on_click=_abrir_relatorio, args=("Fluxo de Caixa",))

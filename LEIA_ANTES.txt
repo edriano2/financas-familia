@@ -1,15 +1,15 @@
-ATUALIZAÇÃO — TERMÔMETRO DE PROGRESSO DA SINCRONIZAÇÃO PLUGGY
+ATUALIZAÇÃO — ORGANIZAÇÃO DA SINCRONIZAÇÃO E MENU
 
 Substitua estes 3 arquivos no repositório GitHub (branch main):
-- pluggy_client.py
-- pluggy_ui.py
+- app.py
 - sincronizacao.py
+- pluggy_ui.py (mantido no pacote para ficar junto da versão do termômetro atual)
 
-Depois faça commit e aguarde o Streamlit Cloud atualizar o app.
+O que foi ajustado:
+1. Removido o termômetro flutuante fixo que ficava sobreposto à barra de progresso.
+2. Mantido somente um indicador de progresso durante a sincronização automática ao abrir o app.
+3. Removida a opção “Lançar” da navegação inferior.
+4. “Novo lançamento” agora aparece dentro do menu “Mais”, para usuários com permissão de edição.
+5. A sincronização manual do Pluggy continua disponível na seção Pluggy; não foi removida.
 
-O indicador mostra as etapas reais: conexão, quantidade de contas, conta/página consultada,
-lançamentos recebidos, investimentos e gravação no banco. A porcentagem é aproximada durante
-a paginação, pois o Pluggy não informa previamente quantas páginas existem.
-
-Importante: o termômetro não acelera a API; ele mostra onde a execução está aguardando.
-Se ficar parado, o texto identifica a conta e a página que não avançaram.
+Faça commit dos arquivos e aguarde o Streamlit Cloud atualizar. Não altere nem envie os Secrets.
