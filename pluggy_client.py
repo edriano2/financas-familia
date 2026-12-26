@@ -327,7 +327,7 @@ def _argumentos_transacoes(schema, account_id, de, ate, cursor=None):
         "dateFrom": str(de), "dateTo": str(ate),
         "from": str(de), "to": str(ate),
         "startDate": str(de), "endDate": str(ate),
-        "pageSize": 500, "limit": 500, "page_size": 500,
+        "pageSize": 100, "limit": 100, "page_size": 100,
     }
     for nome, valor in aliases.items():
         if nome in props:
