@@ -53,13 +53,9 @@ A saída fica no Fluxo de Caixa e não é repetida como uma despesa na DRE. Quan
 
 Se o OFX já tiver sido importado com outra categoria, reimporte o arquivo e confirme a conciliação. O registro existente é atualizado, sem gerar outra saída bancária nem um crédito artificial no cartão.
 
-## Esqueci a senha
+## Acesso
 
-Nos Secrets, em `[app_config]`, defina `codigo_recuperacao = "um-codigo-longo"` (mínimo 8 caracteres). Na tela de login, toque em **Esqueci minha senha**. Deixe o usuário em branco para redefinir o administrador. São 5 tentativas, depois o bloqueio é de 15 minutos.
-
-## Autorização pelo WhatsApp
-
-Criar conta e trocar senha pela tela de login pedem um código enviado ao WhatsApp do administrador. Ative a apikey gratuita em https://www.callmebot.com/blog/free-api-whatsapp-messages e preencha `whatsapp_numero` e `whatsapp_apikey` em `[app_config]`. Sem isso, a criação de contas pela tela de login fica bloqueada. O CallMeBot é um serviço de terceiros, para uso pessoal, e o código passa pelos servidores dele.
+No primeiro acesso o app pede o cadastro do administrador, confirmado por um código enviado a `admin_email`. Só esse administrador cria e altera contas, e só a senha dele é recuperada por e-mail. Configure `email_senha_app` (senha de app do Gmail) nos Secrets.
 
 ## Instalação e atualização
 

@@ -8,12 +8,14 @@ from unittest.mock import patch
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 import sqlite_services as gs
+import recuperacao
 
 
 APP = Path(__file__).with_name("app.py")
 
 
 class Inicializacao(unittest.TestCase):
+    @patch.object(recuperacao, "admin_principal", lambda: "edriano")
     def test_login_nao_depende_da_funcao_antiga_de_membros(self):
         modulo = ModuleType("sqlite_services")
         for nome in dir(gs):
@@ -27,6 +29,7 @@ class Inicializacao(unittest.TestCase):
         self.assertEqual(len(app.exception), 0, str(app.exception))
         self.assertTrue(any(b.label == "Entrar" for b in app.button))
 
+    @patch.object(recuperacao, "admin_principal", lambda: "edriano")
     def test_pacote_completo_exibe_login_sem_sessao_autenticada(self):
         app = AppTest.from_file(str(APP), default_timeout=30)
         app.secrets["app_config"] = {"family_pin": "teste_local"}

@@ -45,8 +45,7 @@ from telas_financeiras import cards_faturas, tela_faturas, tela_relatorios
 from importacao_ui import tela_importacao
 from classificacao import aplicar_rateios
 from classificacao_ui import tela_depara, tela_editar_lancamento
-import autorizacao
-from recuperacao import tela_recuperacao
+from recuperacao import admin_principal, tela_cadastro_admin, tela_recuperacao
 from pluggy_ui import concluir_conexao
 from sqlite_services import (
     adicionar_categoria_subcategoria,
@@ -444,23 +443,27 @@ def verificar_acesso() -> bool:
             st.rerun()
         return False
 
-    pin_correto = str(st.secrets.get("app_config", {}).get("family_pin", "")).strip()
-    criando_conta = st.session_state.get("login_criando_conta", False)
+    cadastrando = not admin_principal()
     logo_uri = gerar_logo_app_svg(40, claro=True)
 
     st.markdown(
         f"""
         <div class="login-brand"><img src="{logo_uri}" width="40" height="40" alt="Logo"/><span>Finanças da Família</span></div>
-        <div class="login-title">{"Criar sua conta" if criando_conta else "Que bom ter você de volta"}</div>
-        <div class="login-sub">{"Preencha os dados para começar." if criando_conta else "Entre para acompanhar as finanças da casa."}</div>
+        <div class="login-title">{"Primeiro acesso" if cadastrando else "Que bom ter você de volta"}</div>
+        <div class="login-sub">{"Cadastre o administrador." if cadastrando else "Entre para acompanhar as finanças da casa."}</div>
         """,
         unsafe_allow_html=True,
     )
 
     with st.container(key="login_card"):
-        if st.session_state.get("login_recuperando"):
+        if cadastrando:
+            tela_cadastro_admin()
+        elif st.session_state.get("login_recuperando"):
             tela_recuperacao()
-        elif not criando_conta:
+        else:
+            aviso = st.session_state.pop("aviso_login", "")
+            if aviso:
+                st.success(aviso)
             with st.form("form_login"):
                 usr_in = st.text_input("Usuário", placeholder="Seu usuário", key="login_usr_input")
                 senha_in = st.text_input("Senha", type="password", placeholder="Sua senha", key="login_pwd_input")
@@ -468,88 +471,21 @@ def verificar_acesso() -> bool:
 
             if enviou:
                 usr_clean = str(usr_in or "").strip().lower()
-                senha_clean = str(senha_in or "").strip()
-                if usr_clean:
-                    match_u = df_usuarios[df_usuarios["usuario"] == usr_clean]
-                    if match_u.empty:
-                        st.error("Usuário ou senha incorretos.")
-                    else:
-                        row_u = match_u.iloc[0]
-                        if str(row_u["ativo"]).lower() != "sim":
-                            st.error("Este usuário está inativo. Fale com o administrador.")
-                        elif row_u["senha_hash"] == gerar_hash_senha(senha_clean):
-                            _iniciar_sessao(row_u["usuario"], row_u["nome_exibicao"], row_u["perfil"])
-                        else:
-                            st.error("Usuário ou senha incorretos.")
-                elif pin_correto and senha_clean == pin_correto:
-                    _iniciar_sessao("edriano", "Edriano", "Administrador")
+                match_u = df_usuarios[df_usuarios["usuario"] == usr_clean]
+                if match_u.empty or match_u.iloc[0]["senha_hash"] != gerar_hash_senha(str(senha_in or "").strip()):
+                    st.error("Usuário ou senha incorretos.")
+                elif str(match_u.iloc[0]["ativo"]).lower() != "sim":
+                    st.error("Este usuário está inativo. Fale com o administrador.")
                 else:
-                    st.error("Informe seu usuário e senha.")
+                    row_u = match_u.iloc[0]
+                    _iniciar_sessao(row_u["usuario"], row_u["nome_exibicao"], row_u["perfil"])
 
             with st.container(key="login_alt"):
                 st.button(
-                    "Primeiro acesso? Criar conta",
-                    key="login_ir_cadastro",
-                    width="stretch",
-                    on_click=lambda: st.session_state.update({"login_criando_conta": True}),
-                )
-                st.button(
-                    "Esqueci minha senha",
+                    "Esqueci minha senha (administrador)",
                     key="login_esqueci",
                     width="stretch",
                     on_click=lambda: st.session_state.update({"login_recuperando": True}),
-                )
-        else:
-            with st.form("form_cadastro"):
-                novo_nome = st.text_input("Como você quer ser chamado", placeholder="Ex: Luciane", key="reg_nome_in")
-                novo_usr = st.text_input("Usuário (sem espaços)", placeholder="Ex: luciane", key="reg_usr_in")
-                nova_senha = st.text_input("Senha", type="password", placeholder="Mínimo 4 caracteres", key="reg_pwd_in")
-                conf_senha = st.text_input("Confirmar senha", type="password", key="reg_pwd2_in")
-                cod_auth = st.text_input("Código de autorização (WhatsApp)", key="reg_auth_in")
-                st.markdown(
-                    '<div class="login-note">Sua conta começa como Visualizador (somente consulta). '
-                    "O administrador pode alterar o perfil depois.</div>",
-                    unsafe_allow_html=True,
-                )
-                pediu = st.form_submit_button("Pedir autorização pelo WhatsApp", width="stretch")
-                criou = st.form_submit_button("Criar conta e entrar", type="primary", width="stretch")
-
-            u_clean = str(novo_usr or "").strip().lower().replace(" ", "")
-            if pediu:
-                if not u_clean:
-                    st.warning("Informe o usuário antes de pedir a autorização.")
-                else:
-                    ok, msg = autorizacao.solicitar("conta", u_clean, f"pedido de nova conta '{u_clean}'")
-                    (st.success if ok else st.error)(msg)
-            if criou:
-                if not str(novo_nome or "").strip() or not u_clean:
-                    st.warning("Preencha seu nome e usuário.")
-                elif len(str(nova_senha or "").strip()) < 4:
-                    st.warning("A senha deve ter pelo menos 4 caracteres.")
-                elif str(nova_senha).strip() != str(conf_senha or "").strip():
-                    st.warning("As senhas não conferem.")
-                elif u_clean in set(df_usuarios["usuario"].tolist()):
-                    st.error("Este usuário já existe. Escolha outro.")
-                elif not autorizacao.verificar("conta", u_clean, cod_auth):
-                    st.error("Código de autorização inválido ou vencido. Peça ao administrador.")
-                else:
-                    novo_reg = pd.DataFrame([{
-                        "usuario": u_clean,
-                        "nome_exibicao": novo_nome.strip(),
-                        "senha_hash": gerar_hash_senha(nova_senha.strip()),
-                        "perfil": "Visualizador",
-                        "ativo": "Sim",
-                    }])
-                    salvar_usuarios_tabela(pd.concat([df_usuarios, novo_reg], ignore_index=True))
-                    st.session_state["login_criando_conta"] = False
-                    _iniciar_sessao(u_clean, novo_nome.strip(), "Visualizador")
-
-            with st.container(key="login_alt"):
-                st.button(
-                    "Já tenho conta",
-                    key="login_voltar",
-                    width="stretch",
-                    on_click=lambda: st.session_state.update({"login_criando_conta": False}),
                 )
     return False
 
@@ -1635,6 +1571,7 @@ perfil_usuario_logado = st.session_state.get("perfil_usuario_logado", "Administr
 eh_admin = str(perfil_usuario_logado).strip().casefold() in ("administrador", "admin")
 if eh_admin:
     concluir_conexao()  # retorno do Pluggy, em qualquer tela
+eh_dono = admin_principal() in ("", usuario_logado)
 
 try:
     df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes, hora_sync = carregar_dados()
@@ -1998,7 +1935,7 @@ elif menu_ativo == "extrato":
 # TELA 4: HUB "MAIS" & SUB-TELAS (CARTÕES, METAS, CATEGORIAS, DE-PARA, MEMBROS, USUÁRIOS)
 # ==============================================================================
 elif menu_ativo == "mais":
-    renderizar_hub_mais(eh_admin=eh_admin)
+    renderizar_hub_mais(eh_admin=eh_admin and eh_dono)
 
 elif menu_ativo == "relatorios":
     tela_relatorios(df_lanc, df_cartoes, ocultar_valores)
@@ -2050,6 +1987,7 @@ elif menu_ativo == "conta":
     renderizar_secao_alterar_propria_senha(usuario_logado)
 
 elif menu_ativo == "usuarios":
+    eh_admin = eh_admin and eh_dono  # só o dono cria e altera contas
     if not eh_admin:
         st.warning("A gestão de usuários está disponível para administradores.")
         st.stop()
