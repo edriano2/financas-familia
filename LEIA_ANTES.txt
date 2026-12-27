@@ -1,8 +1,14 @@
-CORREÇÃO — LOGIN NÃO DEVE FICAR PRESO NA CARGA INICIAL
+CORREÇÃO DE COMPATIBILIDADE — MEU FINANCEIRO
 
-1. Substitua sincronizacao.py no repositório pelo arquivo deste pacote.
-2. Faça commit e aguarde o Streamlit Cloud reiniciar.
-3. O login passará a abrir sem executar a carga Pluggy bloqueante.
-4. Depois de entrar como administrador, use Mais > Contas e administração > Atualizar dados bancários para iniciar a carga inicial.
+O erro data_inicio ocorre quando app.py atualizado chama uma versão antiga de sincronizacao.py.
 
-A sincronização continua disponível manualmente. Esta correção não altera o SQLite, os dados, nem os Secrets.
+Substitua JUNTOS os três arquivos deste pacote no diretório raiz do projeto no GitHub:
+- app.py
+- sincronizacao.py
+- pluggy_ui.py
+
+Não substitua sqlite_services.py, não apague o arquivo SQLite e não altere Secrets.
+
+A função sincronizar agora aceita data_inicio, data_fim e progresso. A busca Pluggy recebe o período selecionado. A inicialização apenas marca a carga inicial como pendente e não bloqueia o login; para executar a primeira carga, entre no app e use Mais > Contas e administração > Atualizar dados bancários.
+
+Depois do commit, aguarde o Streamlit Cloud reiniciar e teste com o período desejado.

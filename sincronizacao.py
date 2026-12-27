@@ -1,6 +1,7 @@
 """Sincroniza o Pluggy (últimos 30 dias), classifica e liquida faturas."""
 import json
 import re
+from datetime import date
 
 import pandas as pd
 import streamlit as st
@@ -87,7 +88,7 @@ def liquidar_faturas(df, cartoes, faturas=None):
     return df
 
 
-def sincronizar(progresso=None):
+def sincronizar(data_inicio=None, data_fim=None, progresso=None):
     """Retorna (sucesso, mensagem), atualizando o termômetro quando fornecido."""
     progresso = progresso or (lambda fracao, etapa: None)
     progresso(0.01, "Iniciando sincronização…")
@@ -96,7 +97,11 @@ def sincronizar(progresso=None):
     existentes, regras, cartoes = pacote[0], pacote[3], pacote[5]
     configs = agrupar_cartoes(cartoes)
     itau = next((c for c in configs.get("cartao", []) if "bb" not in normalizar(c).split()), "")
-    novos = _buscar(itau, 30, progresso=progresso)
+    data_fim = data_fim or date.today()
+    data_inicio = data_inicio or date(data_fim.year, 1, 1)
+    if data_inicio > data_fim:
+        raise ValueError("A data inicial não pode ser posterior à data final.")
+    novos = _buscar(itau, progresso=progresso, data_inicio=data_inicio, data_fim=data_fim)
     progresso(0.97, "Classificando lançamentos e atualizando o banco local…")
     cartoes = db.carregar_dados()[5]  # a busca pode ter cadastrado o cartão BB
     total_novos = 0
@@ -126,21 +131,18 @@ def sincronizar(progresso=None):
         db.reescrever_lancamentos(proposta)
     st.cache_data.clear()
     progresso(1.0, "Sincronização concluída.")
-    return True, f"Sincronização concluída: {total_novos} lançamentos novos."
+    return True, f"Sincronização concluída de {data_inicio:%d/%m/%Y} a {data_fim:%d/%m/%Y}: {total_novos} lançamentos novos."
 
 
 def sincronizar_ao_abrir():
-    """Não bloqueia o login com a carga inicial do Pluggy.
+    """Registra a carga inicial como pendente sem bloquear a abertura do app.
 
-    A primeira carga pode envolver muitas páginas/contas e deve ser iniciada
-    pelo administrador depois que a interface principal estiver disponível,
-    em Contas e administração > Atualizar dados bancários.
+    A carga é iniciada pelo administrador em Contas e administração,
+    permitindo selecionar o período e acompanhar o progresso.
     """
     from pluggy_ui import _credenciais
     if not all(_credenciais()):
         return
-    # Marca a carga inicial como pendente, mas não executa chamadas de rede
-    # durante a renderização do login/inicialização do app.
     if not st.session_state.get("sincronizou"):
         st.session_state["carga_inicial_pendente"] = True
 
