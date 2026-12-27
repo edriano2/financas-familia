@@ -75,6 +75,9 @@ def cards_faturas(lancamentos, cartoes, mes, ocultar=False):
             pct = r["utilizado"] / r["limite"] if r["limite"] else 0
             st.progress(min(1., max(0., pct)))
             st.caption(f"Limite {brl(r['limite'], ocultar)} · Comprometido {brl(r['utilizado'], ocultar)} · Fatura {brl(r['total'], ocultar)} · Pago {brl(r['pago'], ocultar)}")
+            bruto = float(r.get("bruto") or 0); abatido = float(r.get("abatido") or 0)
+            if bruto > 0 or abatido > 0:
+                st.caption(f"Compras do ciclo {brl(bruto, ocultar)} · Antecipado/pago abatido {brl(abatido, ocultar)} · A pagar (líquido) {brl(r['a_pagar'], ocultar)}")
             if r["disponivel"] < 0:
                 st.warning("Limite excedido.")
     return resumo

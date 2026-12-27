@@ -121,7 +121,19 @@ def _buscar(cartao_itau, dias=30, progresso=None, data_inicio=None, data_fim=Non
     fim = data_fim or date.today()
     dados = pluggy.buscar_tudo(tokens["access_token"], inicio, fim, progresso=progresso)
     meta_definir("pluggy_ultima_busca", str(time.time()))
-    meta_definir("pluggy_saldos", json.dumps(pluggy.resumir_saldos(dados)))
+    resumo_saldos = pluggy.resumir_saldos(dados)
+    # Não perder meses já trazidos: histórico novo vence, antigo completa.
+    try:
+        anterior = json.loads(meta_obter("pluggy_saldos") or "{}")
+        historico = dict(anterior.get("faturas_historico") or {})
+        historico.update(resumo_saldos.get("faturas_historico") or {})
+        resumo_saldos["faturas_historico"] = historico
+        banco = dict(anterior.get("faturas_banco") or {})
+        banco.update(resumo_saldos.get("faturas_banco") or {})
+        resumo_saldos["faturas_banco"] = banco
+    except Exception:
+        pass
+    meta_definir("pluggy_saldos", json.dumps(resumo_saldos))
     # Cartões são exibidos conforme a configuração vigente; não recriar Ourocard BB automaticamente.
     df = converter_transacoes(dados["transacoes"], dados["contas_por_id"], cartao_itau)
     if df.empty:
@@ -145,7 +157,7 @@ def secao_pluggy(cartao_itau="", eh_admin=False, ocultar=False):
     if eh_admin and st.session_state.get("pluggy_linhas_secrets"):
         st.code(st.session_state["pluggy_linhas_secrets"], language="toml")
         st.caption("Cole em share.streamlit.io → Settings → Secrets. Não mande no chat.")
-    if st.button("Sincronizar agora (últimos 30 dias)", key="pluggy_buscar",
+    if st.button("Sincronizar agora (ano todo)", key="pluggy_buscar",
                  type="primary", width="stretch"):
         from sincronizacao import sincronizar
         try:

@@ -294,7 +294,7 @@ def conta_da_tx(tx, contas_por_id):
     return "Itaú"
 
 
-def buscar_tudo(access_token, de, ate, max_paginas=12, progresso=None):
+def buscar_tudo(access_token, de, ate, max_paginas=30, progresso=None):
     """Busca saldos, cartão, investimentos e transações do período.
 
     ``progresso`` é opcional e recebe (fração entre 0 e 1, etapa),
@@ -308,18 +308,33 @@ def buscar_tudo(access_token, de, ate, max_paginas=12, progresso=None):
     progresso(0.15, "Consultando saldos das contas…")
     saldos = mcp.ferramenta("get_balances").get("accounts") or []
     contas_por_id = {a.get("id"): a for a in saldos}
-    transacoes, cursor = [], None
-    for pagina in range(max_paginas):
-        progresso(0.20 + 0.65 * (pagina / max_paginas),
-                  f"Buscando lançamentos no banco ({pagina + 1}/{max_paginas})…")
-        args = {"from": str(de), "to": str(ate), "pageSize": 100}
-        if cursor:
-            args["cursor"] = cursor
-        r = mcp.ferramenta("search_transactions", args)
-        transacoes += r.get("transactions") or []
-        cursor = r.get("nextCursor")
-        if not cursor:
-            break
+    # Busca mês a mês, paginando até acabar cada mês: uma busca única do
+    # ano inteiro parava nas transações mais recentes (limite de páginas)
+    # e os meses antigos (jan–jun) nunca chegavam.
+    from datetime import date as _date, timedelta as _td
+    de_d = _date.fromisoformat(str(de)[:10]); ate_d = _date.fromisoformat(str(ate)[:10])
+    janelas, cursor_mes = [], de_d
+    while cursor_mes <= ate_d:
+        fim_mes = (cursor_mes.replace(day=28) + _td(days=4)).replace(day=1) - _td(days=1)
+        janelas.append((cursor_mes, min(fim_mes, ate_d)))
+        cursor_mes = fim_mes + _td(days=1)
+    transacoes, vistos = [], set()
+    for idx, (ini_j, fim_j) in enumerate(janelas):
+        progresso(0.20 + 0.65 * (idx / max(len(janelas), 1)),
+                  f"Buscando lançamentos {ini_j:%m/%Y} ({idx + 1}/{len(janelas)})…")
+        cursor = None
+        for _pagina in range(max_paginas):
+            args = {"from": ini_j.isoformat(), "to": fim_j.isoformat(), "pageSize": 100}
+            if cursor:
+                args["cursor"] = cursor
+            r = mcp.ferramenta("search_transactions", args)
+            for tx in r.get("transactions") or []:
+                chave = tx.get("id") or id(tx)
+                if chave not in vistos:
+                    vistos.add(chave); transacoes.append(tx)
+            cursor = r.get("nextCursor")
+            if not cursor:
+                break
     progresso(0.90, "Consultando investimentos…")
     investimentos = 0.0
     itens_inv = []
@@ -359,10 +374,55 @@ def historico_faturas(mcp, transacoes=None, contas_por_id=None):
         cartoes = mcp.ferramenta("get_credit_cards").get("creditCards") or []
     except (PluggyErro, AttributeError):
         pass  # sem cartões, o app segue com o cálculo local
-    return mesclar_historico(
+    # Pagamentos de fatura do ano todo (e do anterior), direto nas contas
+    # correntes: independe do período escolhido na sincronização, então
+    # jan–jun aparecem mesmo sincronizando só os últimos meses.
+    pagamentos_extra = []
+    try:
+        from datetime import date as _date
+        hoje = _date.today()
+        inicio = _date(hoje.year - 1, 1, 1)
+        for conta_id, conta in (contas_por_id or {}).items():
+            if str((conta or {}).get("type") or "").upper() == "CREDIT":
+                continue
+            cursor = None
+            for _pagina in range(40):
+                args = {"accountId": conta_id, "from": inicio.isoformat(),
+                        "to": hoje.isoformat(), "pageSize": 100}
+                if cursor:
+                    args["cursor"] = cursor
+                r = mcp.ferramenta("search_transactions", args)
+                pagamentos_extra += r.get("transactions") or []
+                cursor = r.get("nextCursor")
+                if not cursor:
+                    break
+    except (PluggyErro, AttributeError):
+        pass
+    historico = mesclar_historico(
         faturas_dos_cartoes_pluggy(cartoes),
-        pagamentos_das_transacoes_pluggy(transacoes, contas_por_id),
+        pagamentos_das_transacoes_pluggy(
+            list(transacoes or []) + pagamentos_extra, contas_por_id),
     )
+    # Fatura aberta do mês atual: saldo do cartão já líquido de
+    # antecipações/pagamentos, no próximo vencimento após a última bill.
+    for cartao in cartoes:
+        if "ita" not in str(cartao.get("institution") or cartao.get("name") or "").lower():
+            continue
+        saldo = float(cartao.get("balance") or 0)
+        vencimentos = sorted(str(b.get("dueDate") or "")[:10]
+                             for b in cartao.get("bills") or [] if b.get("dueDate"))
+        if saldo > 0 and vencimentos:
+            from datetime import date as _date
+            ultimo = _date.fromisoformat(vencimentos[-1])
+            prox = _date(ultimo.year + (ultimo.month == 12), ultimo.month % 12 + 1,
+                         min(ultimo.day, 28))
+            mes = prox.strftime("%Y-%m")
+            if mes not in historico:
+                historico[mes] = {"mes": mes, "valor": round(saldo, 2),
+                                  "vencimento": prox.isoformat(),
+                                  "fonte": "Fatura aberta (Pluggy, já com antecipados/pagos)"}
+        break
+    return dict(sorted(historico.items()))
 
 
 def totais_de_fatura(mcp, contas=None, transacoes=None, contas_por_id=None):
@@ -393,4 +453,5 @@ def resumir_saldos(dados):
             "limite": limite, "investimentos": dados.get("investimentos") or 0.0,
             "faturas_banco": dados.get("faturas_banco") or {},
             "faturas_historico": dados.get("faturas_historico") or {},
+            "cartao_itau": {"fatura_aberta": fatura, "limite": limite},
             "contas": contas, "investimentos_itens": dados.get("investimentos_itens") or []}

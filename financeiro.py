@@ -213,7 +213,7 @@ def aplicar_fatura_banco(resumo, saldos, hoje=None, lancamentos=None, oficiais=N
     mes = f"{vence:%Y-%m}"
     informado = (oficiais or {}).get(mes)
     fechado = (saldos.get("faturas_banco") or {}).get(mes)
-    aberto = (saldos.get("cartao_itau") or {}).get("fatura_aberta")
+    aberto = (saldos.get("cartao_itau") or {}).get("fatura_aberta") or saldos.get("fatura_aberta")
     if informado is None and fechado is None:
         if not aberto or float(aberto) <= 0 or not 0 <= (vence - hoje).days < 31:
             return resumo
@@ -227,9 +227,15 @@ def aplicar_fatura_banco(resumo, saldos, hoje=None, lancamentos=None, oficiais=N
                          & datas.between(vence - pd.Timedelta(days=10), vence + pd.Timedelta(days=20))).any())
     resumo = resumo.copy()
     # pandas 3 não aceita centavos em coluna int64: dinheiro é sempre float.
-    for col in ("total", "a_pagar", "pago", "limite", "utilizado", "disponivel"):
+    for col in ("total", "a_pagar", "pago", "limite", "utilizado", "disponivel", "bruto", "creditos", "abatido"):
         if col in resumo:
             resumo[col] = pd.to_numeric(resumo[col], errors="coerce").fillna(0.0).astype(float)
+    bruto = float(resumo.at[i, "bruto"]) if "bruto" in resumo else float(resumo.at[i, "total"])
+    if "abatido" in resumo:
+        # Antecipado/pago já abatido: diferença entre compras do ciclo e o
+        # valor líquido do banco (ou o pago vinculado, o que for maior).
+        resumo.loc[i, "abatido"] = round(max(bruto - float(valor),
+                                       float(resumo.at[i, "pago"] or 0), 0.0), 2)
     resumo.loc[i, "total"] = float(valor)
     resumo.loc[i, "a_pagar"] = 0.0 if pago else (valor if status.startswith("aberta") else max(valor - float(resumo.at[i, "pago"] if "pago" in resumo else 0), 0.0))
     resumo.loc[i, "status"] = "Paga" if pago else status
@@ -245,6 +251,8 @@ def resumo_faturas(lancamentos, cartoes, mes, hoje=None, faturas=None):
         compras = df[df["_cartao"].eq(nome) & ~df["_pagamento"]]
         pagamentos = df[df["_pagamento"] & df["_vinculo"].eq(nome) & (df["_data"] <= pd.Timestamp(hoje))]
         itens = compras[compras["_mes_fatura"].eq(mes)]
+        bruto = round(float(itens.loc[itens["tipo"].eq("Despesa"), "valor"].sum()), 2)
+        creditos = round(float(itens.loc[itens["tipo"].eq("Receita"), "valor"].sum()), 2)
         total = round(float(-itens["_sinal"].sum()), 2)
         pago = round(float(-pagamentos[pagamentos["_mes_fatura"].eq(mes)]["_sinal"].sum()), 2)
         pago = pago or 0.0  # evita "-0,00"
@@ -297,10 +305,12 @@ def resumo_faturas(lancamentos, cartoes, mes, hoje=None, faturas=None):
             status = "Aberta"
         rows.append(dict(cartao=nome, titular=c["titular"], limite=float(c["limite_total"]),
                          utilizado=usado, disponivel=float(c["limite_total"]) - usado,
-                         total=float(total), pago=float(pago), a_pagar=float(pendente), fechamento=fecha,
+                         total=float(total), pago=float(pago), a_pagar=float(pendente),
+                         bruto=float(bruto), creditos=float(creditos),
+                         abatido=float(max(pago + creditos, 0.0)), fechamento=fecha,
                          vencimento=vence, status=status, conciliacao=conciliacao, base_limite_data=base_limite_data, competencia=competencia))
     resultado = pd.DataFrame(rows)
-    for col in ("limite", "utilizado", "disponivel", "total", "pago", "a_pagar"):
+    for col in ("limite", "utilizado", "disponivel", "total", "pago", "a_pagar", "bruto", "creditos", "abatido"):
         if col in resultado:
             resultado[col] = pd.to_numeric(resultado[col], errors="coerce").fillna(0.0).astype(float)
     return resultado

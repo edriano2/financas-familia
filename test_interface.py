@@ -43,6 +43,23 @@ class Interface(unittest.TestCase):
         self.assertEqual(len(app.exception), 0, str(app.exception))
         self.assertTrue(any(m.label == "Total de faturas a pagar neste mês" for m in app.metric))
 
+    def test_filtro_periodo_so_atualiza_ao_aplicar(self):
+        from datetime import date
+        app = self.abrir()
+        self.assertTrue(any(b.label == "Aplicar" for b in app.button))
+        app.session_state["home_modo"] = "Período"
+        app.session_state["home_ini"] = date(2026, 7, 1)
+        app.session_state["home_fim"] = date(2026, 12, 27)
+        app.run()
+        self.assertEqual(len(app.exception), 0, str(app.exception))
+        # Seleção sem Aplicar não muda o filtro em uso.
+        self.assertEqual(app.session_state["home_modo_aplicado"], "Mês")
+        app.button(key="home_aplicar_filtro").click().run()
+        self.assertEqual(len(app.exception), 0, str(app.exception))
+        self.assertEqual(app.session_state["home_modo_aplicado"], "Período")
+        self.assertEqual(app.session_state["home_ini_aplicada"], date(2026, 7, 1))
+        self.assertEqual(app.session_state["home_fim_aplicada"], date(2026, 12, 27))
+
     def test_cartoes_operacoes(self):
         app = self.abrir("cartoes")
         operacao = next(s for s in app.selectbox if s.label == "Operação")

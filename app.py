@@ -1375,26 +1375,47 @@ def renderizar_inicio(
     idx_mes = meses_disponiveis.index(mes_sel)
     mes_extenso = formatar_mes_extenso(mes_sel)
 
-    # Filtro: abre ao tocar no nome do mês.
+    # Filtro: abre ao tocar no nome do mês. A seleção é rascunho até tocar
+    # em Aplicar — só então mês/período atualizam as telas.
+    ano = int(mes_sel[:4])
+    st.session_state.setdefault("home_modo_aplicado", "Mês")
+    st.session_state.setdefault("home_ini_aplicada", date(ano, 1, 1))
+    st.session_state.setdefault("home_fim_aplicada", date(ano, 12, 31))
+    st.session_state.setdefault("home_modo", st.session_state["home_modo_aplicado"])
+    st.session_state.setdefault("home_mes_popover", mes_sel)
+    if st.session_state["home_mes_popover"] not in meses_disponiveis:
+        st.session_state["home_mes_popover"] = mes_sel
+    st.session_state.setdefault("home_ini", st.session_state["home_ini_aplicada"])
+    st.session_state.setdefault("home_fim", st.session_state["home_fim_aplicada"])
     with st.popover(mes_extenso, width="stretch", icon=":material/calendar_month:"):
-        modo = st.segmented_control("Ver por", ["Mês", "Período"], default="Mês", key="home_modo") or "Mês"
-        if modo == "Mês":
-            novo = st.selectbox("Mês", meses_disponiveis, index=idx_mes, format_func=formatar_mes_extenso, filter_mode=None, key="home_mes_popover")
-            if novo != mes_sel:
-                st.session_state["mes_sel_painel"] = novo
-                st.rerun()
-        ano = int(mes_sel[:4])
-        # date_input com chave ignora value após a 1ª renderização: ao trocar
-        # o ano do mês selecionado, reaplica 01/01–31/12 daquele ano.
-        if st.session_state.get("home_periodo_ano") != ano:
-            st.session_state["home_periodo_ano"] = ano
-            st.session_state["home_ini"] = date(ano, 1, 1)
-            st.session_state["home_fim"] = date(ano, 12, 31)
-        ini = st.date_input("Data inicial", format="DD/MM/YYYY", disabled=modo == "Mês", key="home_ini")
-        fim = st.date_input("Data final", format="DD/MM/YYYY", disabled=modo == "Mês", key="home_fim")
+        modo_rascunho = st.segmented_control(
+            "Ver por", ["Mês", "Período"], key="home_modo") or "Mês"
+        novo_mes = st.selectbox(
+            "Mês", meses_disponiveis, format_func=formatar_mes_extenso,
+            filter_mode=None, key="home_mes_popover",
+            disabled=modo_rascunho == "Período")
+        ini_rascunho = st.date_input(
+            "Data inicial", format="DD/MM/YYYY",
+            disabled=modo_rascunho == "Mês", key="home_ini")
+        fim_rascunho = st.date_input(
+            "Data final", format="DD/MM/YYYY",
+            disabled=modo_rascunho == "Mês", key="home_fim")
+        if modo_rascunho == "Período" and ini_rascunho > fim_rascunho:
+            st.error("A data inicial é posterior à final.")
+        if st.button("Aplicar", key="home_aplicar_filtro", type="primary",
+                     width="stretch",
+                     disabled=(modo_rascunho == "Período"
+                               and ini_rascunho > fim_rascunho)):
+            st.session_state["home_modo_aplicado"] = modo_rascunho
+            st.session_state["mes_sel_painel"] = novo_mes
+            st.session_state["home_ini_aplicada"] = ini_rascunho
+            st.session_state["home_fim_aplicada"] = fim_rascunho
+            st.rerun()
+        st.caption("Escolha o mês ou as datas e toque em Aplicar para atualizar.")
+    modo = st.session_state["home_modo_aplicado"]
+    ini = st.session_state["home_ini_aplicada"]
+    fim = st.session_state["home_fim_aplicada"]
     periodo = modo == "Período" and ini <= fim
-    if modo == "Período" and ini > fim:
-        st.warning("A data inicial é posterior à final.")
     if periodo:
         mes_extenso = f"{ini:%d/%m/%Y} a {fim:%d/%m/%Y}"
 
