@@ -87,16 +87,21 @@ def liquidar_faturas(df, cartoes, faturas=None):
     return df
 
 
-def sincronizar(progresso=None):
+def sincronizar(progresso=None, data_inicio=None, data_fim=None):
     """Retorna (sucesso, mensagem), atualizando o termômetro quando fornecido."""
     progresso = progresso or (lambda fracao, etapa: None)
     progresso(0.01, "Iniciando sincronização…")
+    from datetime import date
     from pluggy_ui import _buscar
+    data_inicio = data_inicio or date(date.today().year, 1, 1)
+    data_fim = data_fim or date.today()
+    if data_inicio > data_fim:
+        return False, "A data inicial não pode ser posterior à data final."
     pacote = db.carregar_dados()
     existentes, regras, cartoes = pacote[0], pacote[3], pacote[5]
     configs = agrupar_cartoes(cartoes)
     itau = next((c for c in configs.get("cartao", []) if "bb" not in normalizar(c).split()), "")
-    novos = _buscar(itau, 30, progresso=progresso)
+    novos = _buscar(itau, data_inicio=data_inicio, data_fim=data_fim, progresso=progresso)
     progresso(0.97, "Classificando lançamentos e atualizando o banco local…")
     cartoes = db.carregar_dados()[5]  # a busca pode ter cadastrado o cartão BB
     total_novos = 0
@@ -126,7 +131,7 @@ def sincronizar(progresso=None):
         db.reescrever_lancamentos(proposta)
     st.cache_data.clear()
     progresso(1.0, "Sincronização concluída.")
-    return True, f"Sincronização concluída: {total_novos} lançamentos novos."
+    return True, f"Sincronização concluída de {data_inicio:%d/%m/%Y} a {data_fim:%d/%m/%Y}: {total_novos} lançamentos novos."
 
 
 def sincronizar_ao_abrir():

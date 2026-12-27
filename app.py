@@ -1609,14 +1609,39 @@ def renderizar_hub_mais(eh_admin: bool):
         st.markdown('<div class="hub-group">Contas e administração</div>', unsafe_allow_html=True)
         if eh_admin:
             st.button("Acessar Pluggy · conectar banco", icon=":material/account_balance:", key="hub_btn_pluggy", width="stretch", on_click=_definir_tela, args=("pluggy",))
-            if st.button("Atualizar dados bancários", icon=":material/sync:", key="hub_btn_atualizar_bancos", width="stretch"):
-                from sincronizacao import sincronizar
-                with st.container(border=True):
-                    barra_sync_mais = st.progress(0, text="Preparando atualização dos últimos 30 dias…")
+            with st.container(border=True):
+                st.markdown("#### Período para atualização bancária")
+                _hoje_sync = date.today()
+                _inicio_padrao_sync = date(_hoje_sync.year, 1, 1)
+                _col_ini_sync, _col_fim_sync = st.columns(2)
+                with _col_ini_sync:
+                    _data_inicio_sync = st.date_input(
+                        "Data inicial", value=_inicio_padrao_sync,
+                        key="pluggy_data_inicio_atualizacao", format="DD/MM/YYYY",
+                    )
+                with _col_fim_sync:
+                    _data_fim_sync = st.date_input(
+                        "Data final", value=_hoje_sync,
+                        key="pluggy_data_fim_atualizacao", format="DD/MM/YYYY",
+                    )
+                _periodo_valido_sync = _data_inicio_sync <= _data_fim_sync
+                if not _periodo_valido_sync:
+                    st.error("A data inicial não pode ser posterior à data final.")
+                if st.button(
+                    "Atualizar dados bancários", icon=":material/sync:",
+                    key="hub_btn_atualizar_bancos", width="stretch",
+                    disabled=not _periodo_valido_sync,
+                ):
+                    from sincronizacao import sincronizar
+                    barra_sync_mais = st.progress(0, text="Preparando atualização bancária…")
                     try:
                         def _progresso_mais(fracao, etapa):
                             barra_sync_mais.progress(max(0, min(100, int(fracao * 100))), text=etapa)
-                        _ok_sync, _msg_sync = sincronizar(progresso=_progresso_mais)
+                        _ok_sync, _msg_sync = sincronizar(
+                            progresso=_progresso_mais,
+                            data_inicio=_data_inicio_sync,
+                            data_fim=_data_fim_sync,
+                        )
                         if _ok_sync:
                             st.success(_msg_sync)
                             st.session_state["sincronizou"] = True
