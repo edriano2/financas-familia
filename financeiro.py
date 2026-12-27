@@ -1,5 +1,6 @@
 """Regras financeiras independentes da interface e do Google Sheets."""
 import calendar
+import hashlib
 import re
 import unicodedata
 from datetime import date, datetime, timedelta
@@ -183,7 +184,34 @@ def preparar(lancamentos, cartoes):
     return df
 
 
+_ITENS_CACHE = {}
+
+
+def _assinatura(df):
+    """Muda quando qualquer célula, coluna ou a ordem das linhas muda."""
+    linhas = pd.util.hash_pandas_object(df, index=True).values.tobytes()
+    return (tuple(map(str, df.columns)), tuple(map(str, df.dtypes)), hashlib.sha256(linhas).hexdigest())
+
+
 def itens_faturas(lancamentos, cartoes):
+    """Mesmo resultado de antes, calculado uma vez por versão dos dados.
+
+    A tela inicial pede este preparo mais de dez vezes por abertura.
+    """
+    try:
+        chave = (_assinatura(lancamentos), _assinatura(cartoes))
+    except TypeError:
+        return _itens_faturas(lancamentos, cartoes)
+    pronto = _ITENS_CACHE.get(chave)
+    if pronto is None:
+        pronto = _itens_faturas(lancamentos, cartoes)
+        while len(_ITENS_CACHE) >= 4:
+            _ITENS_CACHE.pop(next(iter(_ITENS_CACHE)), None)
+        _ITENS_CACHE[chave] = pronto
+    return pronto.copy()
+
+
+def _itens_faturas(lancamentos, cartoes):
     df = preparar(lancamentos, cartoes)
     configs = {r["cartao"]: r for _, r in agrupar_cartoes(cartoes).iterrows()}
     meses = []
