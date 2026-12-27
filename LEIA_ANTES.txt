@@ -1,16 +1,19 @@
-CORREÇÃO DO LOOP DE LOGIN - MEU FINANCEIRO
+CORREÇÃO V2 — LOOP DE LOGIN E COMPATIBILIDADE DE PERÍODO
 
-Substitua somente:
-- app.py
-- sincronizacao.py
+Substitua estes três arquivos na raiz do repositório: app.py, sincronizacao.py e pluggy_ui.py.
 
-Esta correção remove a sincronização automática durante a abertura do aplicativo.
-O login abre sem chamar o Pluggy. A sincronização manual continua disponível em:
-Mais > Contas e administração > Atualizar dados bancários.
+O que foi corrigido:
+- Removida a chamada a sincronizar_ao_abrir() que provocava NameError e repetia a tentativa no login.
+- Login passa a abrir sem iniciar sincronização automática.
+- Atualização manual continua em Mais > Contas e administração > Atualizar dados bancários.
+- pluggy_ui.py passa a aceitar data_inicio, data_fim e progresso, compatível com sincronizar().
+- Mantidos os campos de período no menu e a rotina de sincronização manual.
 
-Não substitua nem apague o banco SQLite.
-Não altere os Secrets do Streamlit.
-Faça backup do banco antes de publicar.
-Depois, faça um único commit e reinicie o Streamlit.
+Importante:
+- Não apague nem substitua o banco SQLite.
+- Não altere os Secrets do Streamlit/Pluggy.
+- Faça backup antes do commit.
+- Publique os três arquivos juntos no mesmo commit e aguarde o reboot do Streamlit.
+- Depois do login, confira se o app abre sem sincronizar. Em seguida teste a atualização manual com um período curto.
 
-Validação local: os dois arquivos passaram na compilação Python.
+Validação realizada: compilação Python dos três arquivos. Não foi possível testar a chamada real à API Pluggy sem as credenciais e o ambiente de produção.

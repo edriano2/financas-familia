@@ -1696,7 +1696,7 @@ eh_admin = str(perfil_usuario_logado).strip().casefold() in ("administrador", "a
 if eh_admin:
     concluir_conexao()  # retorno do Pluggy, em qualquer tela
 eh_dono = admin_principal() in ("", usuario_logado)
-sincronizar_ao_abrir()
+# Sincronização automática desativada: login deve abrir sem chamar o Pluggy.
 
 try:
     df_lanc, df_cat, df_membros, df_regras, df_orc, df_cartoes, hora_sync = carregar_dados()

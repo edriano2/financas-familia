@@ -123,7 +123,13 @@ def _buscar(cartao_itau, dias=30, progresso=None, data_inicio=None, data_fim=Non
     meta_definir("pluggy_ultima_busca", str(time.time()))
     meta_definir("pluggy_saldos", json.dumps(pluggy.resumir_saldos(dados)))
     # Cartões são exibidos conforme a configuração vigente; não recriar Ourocard BB automaticamente.
-    return converter_transacoes(dados["transacoes"], dados["contas_por_id"], cartao_itau)
+    df = converter_transacoes(dados["transacoes"], dados["contas_por_id"], cartao_itau)
+    if df.empty:
+        raise pluggy.PluggyErro(
+            f"Pluggy consultou {inicio:%d/%m/%Y} a {fim:%d/%m/%Y}, mas não retornou "
+            "lançamentos reconhecíveis. Os saldos foram atualizados; transações não foram gravadas."
+        )
+    return df
 
 
 def secao_pluggy(cartao_itau="", eh_admin=False, ocultar=False):
