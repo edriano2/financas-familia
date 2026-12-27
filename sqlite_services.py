@@ -304,7 +304,7 @@ def _numero(serie):
             return float(s or 0)
         except ValueError:
             return 0.0
-    return serie.apply(conv)
+    return serie.apply(conv).astype(float)
 
 
 # ------------------------------------------------------------------ usuários
@@ -331,8 +331,9 @@ def carregar_dados():
     df_lanc, df_cat = dfs["Lancamentos"].copy(), dfs["Categorias"].copy()
     df_membros, df_regras = dfs["Membros"].copy(), dfs["Regras_De_Para"].copy()
     df_orc, df_cartoes = dfs["Orcamento"].copy(), dfs["Cartoes"].copy()
-    if not df_lanc.empty:
+    if "valor" in df_lanc:
         df_lanc["valor"] = _numero(df_lanc["valor"])
+    if not df_lanc.empty:
         df_lanc["titular"] = df_lanc["titular"].astype(str).str.strip().replace("", "Família / Casa")
         df_lanc["categoria"] = df_lanc["categoria"].astype(str).str.strip().replace("", "A Classificar")
         df_lanc["subcategoria"] = df_lanc["subcategoria"].astype(str).str.strip().replace("", "Geral")
@@ -347,7 +348,7 @@ def carregar_dados():
         df_cat = pd.DataFrame(_CATEGORIAS, columns=TABELAS["Categorias"])
     if df_membros.empty:
         df_membros = pd.DataFrame(_MEMBROS, columns=TABELAS["Membros"])
-    if not df_orc.empty:
+    if "limite_mensal" in df_orc:
         df_orc["limite_mensal"] = _numero(df_orc["limite_mensal"])
     if not df_cartoes.empty:
         df_cartoes["instituicao"] = df_cartoes.apply(
@@ -410,7 +411,7 @@ def salvar_regras_tabela(df):
 
 def carregar_rateios():
     df = _ler_todas_tabelas()[0]["Rateios"].copy()
-    if not df.empty:
+    if "valor" in df:
         df["valor"] = _numero(df["valor"])
     return df
 

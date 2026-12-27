@@ -92,7 +92,7 @@ div[data-testid="stExpander"] {
 [data-testid="stButtonGroup"] > div, [data-testid="stButtonGroup"] { flex-wrap: wrap !important; gap: 8px !important; }
 button[kind="segmented_control"], button[kind="segmented_controlActive"] {
     border-radius: 999px !important;
-    padding: 6px 14px !important; min-height: 36px !important;
+    padding: 6px 14px !important; min-height: 44px !important;
     font-weight: 700 !important; font-size: 0.8rem !important;
     flex: 1 1 auto !important; white-space: nowrap !important;
 }
@@ -109,7 +109,7 @@ button[kind="segmented_controlActive"] p { color: #FFFFFF !important; }
 @HBLOCK@:has(.mb-inline-row) > @COL@ { width: auto !important; min-width: 0 !important; }
 @HBLOCK@:has(.mb-inline-row) > @COL@:first-child { flex: 1 1 auto !important; }
 @HBLOCK@:has(.mb-inline-row) > @COL@:not(:first-child) { flex: 0 0 auto !important; }
-@HBLOCK@:has(.mb-inline-row) button[kind] { min-height: 38px !important; padding: 0 14px !important; }
+@HBLOCK@:has(.mb-inline-row) button[kind] { min-height: 44px !important; padding: 0 14px !important; }
 
 /* Seletor de mês: ‹ Novembro 2026 › */
 @HBLOCK@:has(.mb-month-nav) {
@@ -119,7 +119,7 @@ button[kind="segmented_controlActive"] p { color: #FFFFFF !important; }
 @HBLOCK@:has(.mb-month-nav) > @COL@ { width: auto !important; min-width: 0 !important; }
 @HBLOCK@:has(.mb-month-nav) > @COL@:nth-child(2) { flex: 1 1 auto !important; }
 @HBLOCK@:has(.mb-month-nav) button[kind] {
-    min-height: 38px !important; height: 38px !important; width: 42px !important; padding: 0 !important;
+    min-height: 44px !important; height: 38px !important; width: 42px !important; padding: 0 !important;
 }
 .mb-month-label {
     height: 38px; display: flex; align-items: center; justify-content: center;
@@ -292,7 +292,7 @@ button[kind="segmented_controlActive"] p { color: #FFFFFF !important; }
     content: "›"; margin-left: auto; font-size: 1.4rem; color: var(--mobills-text-sec);
 }
 .st-key-hub_sair button[kind] { background: transparent !important; color: var(--mobills-red) !important; border: 1px solid var(--mobills-border) !important; margin-top: 14px; }
-.st-key-voltar button[kind] { background: transparent !important; min-height: 38px !important; padding: 0 6px !important; justify-content: flex-start !important; }
+.st-key-voltar button[kind] { background: transparent !important; min-height: 44px !important; padding: 0 6px !important; justify-content: flex-start !important; }
 
 /* =====================================================================
    COMPONENTES COMPARTILHADOS (listas, cartões, extrato, gráficos)

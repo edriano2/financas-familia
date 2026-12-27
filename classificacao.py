@@ -28,7 +28,7 @@ def resolver_regra(row, regras):
     descricao = normalizar(row.get("descricao", ""))
     compacto = descricao.replace(" ", "")
     candidatas = []
-    for _, regra in regras.fillna("").iterrows():
+    for _, regra in regras.astype(object).fillna("").iterrows():
         if normalizar(regra.get("ativo", "Sim")) in ("nao", "false", "0"):
             continue
         if regra.get("conta") and normalizar(regra["conta"]) not in normalizar(row.get("conta", "")):

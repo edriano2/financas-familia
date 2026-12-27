@@ -172,7 +172,7 @@ def preparar(lancamentos, cartoes):
         df[col] = df[col].fillna("").astype(str)
     if "valor" not in df:
         df["valor"] = 0.0
-    df["valor"] = pd.to_numeric(df["valor"], errors="coerce").fillna(0).abs()
+    df["valor"] = pd.to_numeric(df["valor"], errors="coerce").fillna(0.0).abs().astype(float)
     df["_data"] = pd.to_datetime(df["data"], errors="coerce")
     df["_cartao"] = df["conta"].map(lambda n: resolver_cartao(n, cartoes))
     df["_pagamento"] = df["categoria"].map(normalizar).eq("pagamento de fatura")
@@ -226,7 +226,11 @@ def aplicar_fatura_banco(resumo, saldos, hoje=None, lancamentos=None, oficiais=N
                          & (pd.to_numeric(lancamentos["valor"], errors="coerce").abs() - valor).abs().lt(0.01)
                          & datas.between(vence - pd.Timedelta(days=10), vence + pd.Timedelta(days=20))).any())
     resumo = resumo.copy()
-    resumo.loc[i, "total"] = valor
+    # pandas 3 não aceita centavos em coluna int64: dinheiro é sempre float.
+    for col in ("total", "a_pagar", "pago", "limite", "utilizado", "disponivel"):
+        if col in resumo:
+            resumo[col] = pd.to_numeric(resumo[col], errors="coerce").fillna(0.0).astype(float)
+    resumo.loc[i, "total"] = float(valor)
     resumo.loc[i, "a_pagar"] = 0.0 if pago else (valor if status.startswith("aberta") else max(valor - float(resumo.at[i, "pago"] if "pago" in resumo else 0), 0.0))
     resumo.loc[i, "status"] = "Paga" if pago else status
     return resumo
@@ -241,12 +245,12 @@ def resumo_faturas(lancamentos, cartoes, mes, hoje=None, faturas=None):
         compras = df[df["_cartao"].eq(nome) & ~df["_pagamento"]]
         pagamentos = df[df["_pagamento"] & df["_vinculo"].eq(nome) & (df["_data"] <= pd.Timestamp(hoje))]
         itens = compras[compras["_mes_fatura"].eq(mes)]
-        total = round(-itens["_sinal"].sum(), 2)
-        pago = round(-pagamentos[pagamentos["_mes_fatura"].eq(mes)]["_sinal"].sum(), 2)
+        total = round(float(-itens["_sinal"].sum()), 2)
+        pago = round(float(-pagamentos[pagamentos["_mes_fatura"].eq(mes)]["_sinal"].sum()), 2)
         pago = pago or 0.0  # evita "-0,00"
         pendente = max(0., round(total - pago, 2))
         # Todas as parcelas já lançadas comprometem o limite, inclusive as futuras.
-        usado = max(0., round(-compras["_sinal"].sum() + pagamentos["_sinal"].sum(), 2))
+        usado = max(0., round(float(-compras["_sinal"].sum() + pagamentos["_sinal"].sum()), 2))
         inicio, fecha, vence = ciclo_fatura(mes, c["dia_fechamento"], c["dia_vencimento"])
         conciliacao = "Sem fatura PDF"
         competencia = competencia_fatura(mes)
@@ -275,7 +279,7 @@ def resumo_faturas(lancamentos, cartoes, mes, hoje=None, faturas=None):
                 base_linhas = compras.get("base_limite", pd.Series("", index=compras.index)).fillna("").astype(str)
                 novas = compras[base_linhas.eq("") & ((compras["data"] > data_base) | (compras["_mes_fatura"] > mes_base))]
                 pagos_depois = pagamentos[pagamentos["data"] > data_base]
-                usado = max(0., round(float(base["limite_utilizado"]) - novas["_sinal"].sum() + pagos_depois["_sinal"].sum(), 2))
+                usado = max(0., round(float(base["limite_utilizado"]) - float(novas["_sinal"].sum()) + float(pagos_depois["_sinal"].sum()), 2))
                 c = c.copy()
                 c["limite_total"] = float(base["limite_total"]) or float(c["limite_total"])
                 base_limite_data = data_base
@@ -293,9 +297,13 @@ def resumo_faturas(lancamentos, cartoes, mes, hoje=None, faturas=None):
             status = "Aberta"
         rows.append(dict(cartao=nome, titular=c["titular"], limite=float(c["limite_total"]),
                          utilizado=usado, disponivel=float(c["limite_total"]) - usado,
-                         total=total, pago=pago, a_pagar=pendente, fechamento=fecha,
+                         total=float(total), pago=float(pago), a_pagar=float(pendente), fechamento=fecha,
                          vencimento=vence, status=status, conciliacao=conciliacao, base_limite_data=base_limite_data, competencia=competencia))
-    return pd.DataFrame(rows)
+    resultado = pd.DataFrame(rows)
+    for col in ("limite", "utilizado", "disponivel", "total", "pago", "a_pagar"):
+        if col in resultado:
+            resultado[col] = pd.to_numeric(resultado[col], errors="coerce").fillna(0.0).astype(float)
+    return resultado
 
 
 def dre(lancamentos, cartoes, mes, rateios=None):
