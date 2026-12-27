@@ -1,7 +1,6 @@
 """Sincroniza o Pluggy (últimos 30 dias), classifica e liquida faturas."""
 import json
 import re
-from datetime import date
 
 import pandas as pd
 import streamlit as st
@@ -88,7 +87,7 @@ def liquidar_faturas(df, cartoes, faturas=None):
     return df
 
 
-def sincronizar(data_inicio=None, data_fim=None, progresso=None):
+def sincronizar(progresso=None):
     """Retorna (sucesso, mensagem), atualizando o termômetro quando fornecido."""
     progresso = progresso or (lambda fracao, etapa: None)
     progresso(0.01, "Iniciando sincronização…")
@@ -97,11 +96,7 @@ def sincronizar(data_inicio=None, data_fim=None, progresso=None):
     existentes, regras, cartoes = pacote[0], pacote[3], pacote[5]
     configs = agrupar_cartoes(cartoes)
     itau = next((c for c in configs.get("cartao", []) if "bb" not in normalizar(c).split()), "")
-    data_fim = data_fim or date.today()
-    data_inicio = data_inicio or date(data_fim.year, 1, 1)
-    if data_inicio > data_fim:
-        raise ValueError("A data inicial não pode ser posterior à data final.")
-    novos = _buscar(itau, progresso=progresso, data_inicio=data_inicio, data_fim=data_fim)
+    novos = _buscar(itau, 30, progresso=progresso)
     progresso(0.97, "Classificando lançamentos e atualizando o banco local…")
     cartoes = db.carregar_dados()[5]  # a busca pode ter cadastrado o cartão BB
     total_novos = 0
@@ -131,28 +126,23 @@ def sincronizar(data_inicio=None, data_fim=None, progresso=None):
         db.reescrever_lancamentos(proposta)
     st.cache_data.clear()
     progresso(1.0, "Sincronização concluída.")
-    return True, f"Sincronização concluída de {data_inicio:%d/%m/%Y} a {data_fim:%d/%m/%Y}: {total_novos} lançamentos novos."
+    return True, f"Sincronização concluída: {total_novos} lançamentos novos."
 
 
 def sincronizar_ao_abrir():
+    """Não bloqueia o login com a carga inicial do Pluggy.
+
+    A primeira carga pode envolver muitas páginas/contas e deve ser iniciada
+    pelo administrador depois que a interface principal estiver disponível,
+    em Contas e administração > Atualizar dados bancários.
+    """
     from pluggy_ui import _credenciais
-    if st.session_state.get("sincronizou") or not all(_credenciais()):
+    if not all(_credenciais()):
         return
-    barra = st.progress(0, text="Iniciando carga do ano corrente…")
-    try:
-        def atualizar(fracao, etapa):
-            barra.progress(max(0, min(100, int(fracao * 100))), text=etapa)
-        sucesso, mensagem = sincronizar(progresso=atualizar)
-        if sucesso:
-            st.session_state["sincronizou"] = True
-            barra.progress(100, text=mensagem)
-        else:
-            barra.empty()
-            st.warning(mensagem)
-    except Exception as erro:
-        # Não marcar como concluída: o usuário poderá tentar novamente.
-        barra.empty()
-        st.warning(f"Não foi possível sincronizar agora: {erro}")
+    # Marca a carga inicial como pendente, mas não executa chamadas de rede
+    # durante a renderização do login/inicialização do app.
+    if not st.session_state.get("sincronizou"):
+        st.session_state["carga_inicial_pendente"] = True
 
 
 def faturas_oficiais():

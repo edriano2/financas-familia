@@ -1,21 +1,8 @@
-CORREÇÃO DA SINCRONIZAÇÃO PLUGGY — VERSÃO 4
+CORREÇÃO — LOGIN NÃO DEVE FICAR PRESO NA CARGA INICIAL
 
-Erro corrigido:
-buscar_tudo() got an unexpected keyword argument 'progresso'
+1. Substitua sincronizacao.py no repositório pelo arquivo deste pacote.
+2. Faça commit e aguarde o Streamlit Cloud reiniciar.
+3. O login passará a abrir sem executar a carga Pluggy bloqueante.
+4. Depois de entrar como administrador, use Mais > Contas e administração > Atualizar dados bancários para iniciar a carga inicial.
 
-O arquivo pluggy_client.py agora aceita o callback opcional progresso e atualiza
-as etapas da consulta bancária. Isso mantém compatibilidade com chamadas antigas
-(sem callback) e com a tela de sincronização da versão 4.
-
-COMO APLICAR
-1. Faça uma cópia de segurança do projeto.
-2. Substitua somente pluggy_client.py pelo arquivo deste pacote.
-3. Publique o commit no GitHub e aguarde o Streamlit Cloud reiniciar.
-4. Entre no app e use Mais > Contas e administração > Atualizar dados bancários.
-
-Não altere os Secrets, o SQLite ou os demais arquivos.
-
-VALIDAÇÃO
-- Compilação de pluggy_client.py, pluggy_ui.py, sincronizacao.py e app.py: OK.
-- test_pluggy_sqlite.py: 2 testes aprovados.
-- Testes de interface não executados: Streamlit não está instalado neste ambiente.
+A sincronização continua disponível manualmente. Esta correção não altera o SQLite, os dados, nem os Secrets.
