@@ -17,6 +17,12 @@ def selecionar_mes(chave, padrao=None):
     hoje = hoje_local()
     padrao = padrao or hoje.strftime("%Y-%m")
     ano_padrao, mes_padrao = map(int, padrao.split("-"))
+    # Widget com chave ignora o index depois da 1ª renderização: quando o
+    # padrão muda (ex.: competência do PDF), reaplica no estado.
+    if st.session_state.get(chave + "_padrao") != padrao:
+        st.session_state[chave + "_padrao"] = padrao
+        st.session_state[chave + "_mes"] = mes_padrao
+        st.session_state[chave + "_ano"] = ano_padrao
     nomes = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
     with st.container(horizontal=True):
         mes = st.selectbox("Mês", range(1, 13), index=mes_padrao - 1, format_func=lambda m: nomes[m-1], key=chave + "_mes", filter_mode=None)
@@ -74,12 +80,43 @@ def cards_faturas(lancamentos, cartoes, mes, ocultar=False):
     return resumo
 
 
+def historico_faturas_mes_a_mes(lancamentos, mes, ocultar=False):
+    """Faturas jan–dez do ano selecionado: vencimento, valor e fonte."""
+    from sincronizacao import faturas_oficiais, saldos
+    from faturas_historico import historico_local, resumo_do_ano
+    dados_saldos = saldos() or {}
+    historico = historico_local(
+        lancamentos=lancamentos, oficiais=faturas_oficiais(),
+        faturas_banco=dados_saldos.get("faturas_banco"),
+        historico_salvo=dados_saldos.get("faturas_historico"),
+        faturas_conciliadas=st.session_state.get("faturas_conciliadas"))
+    ano = int(mes[:4])
+    linhas, total, media = resumo_do_ano(historico, ano)
+    st.markdown(f"**Faturas mês a mês — {ano}**")
+    if not linhas:
+        st.caption("Ainda sem valores de fatura neste ano. Sincronize o Pluggy "
+                   "em Mais → Atualizar dados bancários para trazer as faturas.")
+        return
+    tabela = pd.DataFrame([{
+        "Vencimento": mes_br(i["mes"]),
+        "Valor": "••••" if ocultar else brl(i["valor"]),
+        "Fonte": i["fonte"],
+    } for i in linhas])
+    st.dataframe(tabela, hide_index=True, width="stretch")
+    with st.container(horizontal=True):
+        st.metric(f"Total de {ano}", brl(total, ocultar))
+        st.metric("Média mensal", brl(media, ocultar))
+    st.caption("Meses recentes: fatura do banco via Pluggy. Meses antigos sem "
+               "fatura no Pluggy: pagamento registrado da fatura.")
+
+
 def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocultar=False):
     st.subheader("Faturas e limite dos cartões")
     mes = selecionar_mes("faturas_mes")
     st.caption(f"Consulta por vencimento: {mes_br(mes)}. Os gastos pertencem ao mês anterior, {mes_br(competencia_fatura(mes))}, salvo competência já registrada. O limite inclui as parcelas futuras.")
     st.markdown("**Últimas 12 faturas**")
     grafico_faturas(lancamentos, cartoes, mes, ocultar)
+    historico_faturas_mes_a_mes(lancamentos, mes, ocultar)
     resumo = cards_faturas(lancamentos, cartoes, mes, ocultar)
     from sincronizacao import faturas_oficiais, saldos
     if not saldos().get("faturas_banco"):
@@ -193,5 +230,10 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
 def tela_relatorios(lancamentos, cartoes, ocultar=False):
     from relatorios_ui import tela_relatorios_profissional
     st.subheader("Fluxo" if st.session_state.get("tipo_relatorio") == "Fluxo de Caixa" else "DRE")
-    mes = selecionar_mes("relatorio_mes")
+    meses_dados = sorted({str(m) for m in lancamentos.get("mes_ref", [])
+                          if str(m).strip()}, reverse=True) if len(lancamentos) else []
+    padrao = hoje_local().strftime("%Y-%m")
+    if meses_dados and padrao not in meses_dados:
+        padrao = meses_dados[0]
+    mes = selecionar_mes("relatorio_mes", padrao=padrao)
     tela_relatorios_profissional(lancamentos, cartoes, mes, ocultar)

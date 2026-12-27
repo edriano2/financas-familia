@@ -435,7 +435,7 @@ def _alternar_valores():
 
 def _atualizar_dados():
     st.cache_data.clear()
-    st.session_state["feedback_operacao"] = "Dados atualizados com a planilha!"
+    st.session_state["feedback_operacao"] = "Dados atualizados!"
 
 
 def _sair():
@@ -1364,8 +1364,11 @@ def renderizar_inicio(
 
     if "mes_sel_painel" not in st.session_state or st.session_state["mes_sel_painel"] not in meses_disponiveis:
         ultimo_imp = st.session_state.get("ultimo_mes_importado")
+        # Sem dados no mês atual, abre no último mês com lançamentos.
         st.session_state["mes_sel_painel"] = (
-            ultimo_imp if ultimo_imp in meses_disponiveis else mes_atual
+            ultimo_imp if ultimo_imp in meses_disponiveis
+            else mes_atual if mes_atual in meses_com_dados or not meses_com_dados
+            else meses_com_dados[0]
         )
 
     mes_sel = st.session_state["mes_sel_painel"]
@@ -1376,13 +1379,19 @@ def renderizar_inicio(
     with st.popover(mes_extenso, width="stretch", icon=":material/calendar_month:"):
         modo = st.segmented_control("Ver por", ["Mês", "Período"], default="Mês", key="home_modo") or "Mês"
         if modo == "Mês":
-            novo = st.selectbox("Mês", meses_disponiveis, index=idx_mes, format_func=formatar_mes_extenso, filter_mode=None)
+            novo = st.selectbox("Mês", meses_disponiveis, index=idx_mes, format_func=formatar_mes_extenso, filter_mode=None, key="home_mes_popover")
             if novo != mes_sel:
                 st.session_state["mes_sel_painel"] = novo
                 st.rerun()
         ano = int(mes_sel[:4])
-        ini = st.date_input("Data inicial", value=date(ano, 1, 1), format="DD/MM/YYYY", disabled=modo == "Mês", key="home_ini")
-        fim = st.date_input("Data final", value=date(ano, 12, 31), format="DD/MM/YYYY", disabled=modo == "Mês", key="home_fim")
+        # date_input com chave ignora value após a 1ª renderização: ao trocar
+        # o ano do mês selecionado, reaplica 01/01–31/12 daquele ano.
+        if st.session_state.get("home_periodo_ano") != ano:
+            st.session_state["home_periodo_ano"] = ano
+            st.session_state["home_ini"] = date(ano, 1, 1)
+            st.session_state["home_fim"] = date(ano, 12, 31)
+        ini = st.date_input("Data inicial", format="DD/MM/YYYY", disabled=modo == "Mês", key="home_ini")
+        fim = st.date_input("Data final", format="DD/MM/YYYY", disabled=modo == "Mês", key="home_fim")
     periodo = modo == "Período" and ini <= fim
     if modo == "Período" and ini > fim:
         st.warning("A data inicial é posterior à final.")
@@ -1418,6 +1427,15 @@ def renderizar_inicio(
     if periodo:
         base_res = historico_base[historico_base["data"].astype(str).str[:10].between(ini.isoformat(), fim.isoformat())]
         df_mes_all = base_res
+        # "Onde você mais gastou" segue o mesmo recorte do período.
+        base_op = _realizados(base_res).copy()
+        if not base_op.empty:
+            base_op["_fluxo_tipo"] = base_op.apply(classificar_natureza_fluxo, axis=1)
+            base_op.loc[base_op["categoria"].eq("Pagamento de fatura"), "_fluxo_tipo"] = "Pagamento de fatura"
+            df_desp_op = base_op[(base_op["_fluxo_tipo"] == "Operacional")
+                                 & (base_op["tipo"] == "Despesa")].copy()
+        else:
+            df_desp_op = base_op
     def _linha(rotulo, valor, banco=None):
         logo = f'<img class="mb-bank-img-sm" src="{logo_banco(banco)}" alt=""/> ' if banco else ""
         st.markdown(f'<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0">'
@@ -1472,7 +1490,10 @@ def renderizar_inicio(
             _linha("Total a pagar", resumo["a_pagar"].sum())
         soltos = historico_base[historico_base["categoria"].eq("Pagamento de fatura")]
         if "cartao_fatura" in soltos:
-            soltos = soltos[soltos["cartao_fatura"].fillna("").eq("") & soltos["data"].astype(str).between(ini.isoformat(), fim.isoformat())]
+            rec_ini, rec_fim = (ini, fim) if periodo else (
+                date(int(mes_sel[:4]), int(mes_sel[5:7]), 1),
+                (date(int(mes_sel[:4]), int(mes_sel[5:7]), 1) + pd.offsets.MonthEnd(0)).date())
+            soltos = soltos[soltos["cartao_fatura"].fillna("").eq("") & soltos["data"].astype(str).str[:10].between(rec_ini.isoformat(), rec_fim.isoformat())]
         if len(soltos):
             st.warning(f"{len(soltos)} pagamento(s) de fatura no período sem cartão vinculado. Eles ainda não são descontados; vincule em Cartões.")
 
@@ -1555,7 +1576,12 @@ def renderizar_inicio(
         st.markdown('<div class="sec-title">Últimas movimentações</div>', unsafe_allow_html=True)
         origem = st.segmented_control("Origem dos gastos", ["Contas e cartões", "Só contas", "Só cartões"], default="Contas e cartões", key="home_origem_gastos")
         historico = st.session_state.get("historico_financeiro", df_lanc)
-        no_periodo = historico[historico["data"].astype(str).between(ini.isoformat(), fim.isoformat())]
+        if periodo:
+            rec_ini, rec_fim = ini, fim
+        else:
+            rec_ini = date(int(mes_sel[:4]), int(mes_sel[5:7]), 1)
+            rec_fim = (rec_ini + pd.offsets.MonthEnd(0)).date()
+        no_periodo = historico[historico["data"].astype(str).str[:10].between(rec_ini.isoformat(), rec_fim.isoformat())]
         df_rec_tx = ultimos_gastos(no_periodo, df_cartoes, mes_sel, origem or "Contas e cartões")
         if periodo:
             df_rec_tx = _realizados(base_res)
@@ -1783,8 +1809,11 @@ elif menu_ativo == "analises":
 
     if "mes_sel_painel" not in st.session_state or st.session_state["mes_sel_painel"] not in meses_disponiveis:
         ultimo_imp = st.session_state.get("ultimo_mes_importado")
+        # Sem dados no mês atual, abre no último mês com lançamentos.
         st.session_state["mes_sel_painel"] = (
-            ultimo_imp if ultimo_imp in meses_disponiveis else mes_atual
+            ultimo_imp if ultimo_imp in meses_disponiveis
+            else mes_atual if mes_atual in meses_com_dados or not meses_com_dados
+            else meses_com_dados[0]
         )
 
     mes_sel = st.session_state["mes_sel_painel"]
@@ -1901,9 +1930,17 @@ elif menu_ativo == "extrato":
         filtro_tit_ext = "Todos"
         busca = st.text_input("Buscar lançamento", placeholder="Ex: Supermercado, Uber...", key="ext_filtro_busca")
         with st.popover("Filtros do extrato", icon=":material/filter_list:", width="stretch"):
-            filtro_mes_ext = st.selectbox("Mês", ["Todos"] + sorted(df_lanc["mes_ref"].unique().tolist(), reverse=True),
+            meses_ext = sorted({str(m) for m in df_lanc["mes_ref"].dropna().unique()
+                                if str(m).strip() and str(m) != "nan"}, reverse=True)
+            cats_ext = sorted({str(c) for c in df_lanc["categoria"].dropna().unique()
+                               if str(c).strip() and str(c) != "nan"} | {"A Classificar"})
+            if st.session_state.get("ext_filtro_mes") not in ["Todos"] + meses_ext:
+                st.session_state["ext_filtro_mes"] = "Todos"
+            if st.session_state.get("ext_filtro_categoria") not in ["Todas"] + cats_ext:
+                st.session_state["ext_filtro_categoria"] = "Todas"
+            filtro_mes_ext = st.selectbox("Mês", ["Todos"] + meses_ext,
                                         key="ext_filtro_mes", format_func=lambda m: m if m == "Todos" else mes_br(m), filter_mode=None)
-            filtro_cat_ext = st.selectbox("Categoria", ["Todas"] + sorted(df_lanc["categoria"].unique().tolist()), key="ext_filtro_categoria", filter_mode=None)
+            filtro_cat_ext = st.selectbox("Categoria", ["Todas"] + cats_ext, key="ext_filtro_categoria", filter_mode=None)
 
         df_view = df_lanc.sort_values(["data", "id_transacao"], ascending=[False, False]).copy()
         if busca.strip():

@@ -46,10 +46,9 @@ class PainelCartoes(unittest.TestCase):
     def test_home_ordem_e_logo_fatura(self):
         app = self.abrir()
         texto = '\n'.join(m.value for m in app.markdown)
-        marcadores = ['Orçamento do mês', 'Onde você mais gastou', 'Últimas movimentações', 'Faturas do mês de vencimento']
+        marcadores = ['Saldos', 'Faturas a pagar em', 'Onde você mais gastou', 'Últimas movimentações']
         posicoes = [texto.index(m) for m in marcadores]
         self.assertEqual(posicoes, sorted(posicoes))
-        self.assertIn('ff-banco-titulo', texto)
 
     def test_analise_categoria_e_conta_abrem_detalhes(self):
         app = self.abrir('analises')

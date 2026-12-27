@@ -5,6 +5,7 @@ import hashlib
 from difflib import SequenceMatcher
 from datetime import date
 import pandas as pd
+import pdfplumber
 from ptbr import moeda_br
 from financeiro import normalizar, mudar_mes, mes_da_compra, agrupar_cartoes, resolver_cartao, nome_agrupado, competencia_fatura
 
@@ -24,6 +25,81 @@ def _valor_texto(texto, padrao):
     return _dinheiro(m[1]) if m else None
 
 
+def ler_fatura_itau(conteudo, cartao, arquivo, titular="Família / Casa"):
+    """Lê as colunas separadamente e separa compras atuais de parcelas futuras."""
+    from parsers import gerar_hash_transacao
+    atuais, futuros = [], []
+    with pdfplumber.open(io.BytesIO(conteudo)) as pdf:
+        textos = [p.extract_text() or "" for p in pdf.pages]
+        primeira = textos[0]
+        m = re.search(r"Vencimento:\s*(\d{2}/\d{2}/\d{4})", primeira, re.I)
+        emissao = re.search(r"Emiss[ãa]o:\s*(\d{2}/\d{2}/\d{4})", primeira, re.I)
+        if not m or not emissao:
+            raise ValueError("Não foi possível identificar vencimento e emissão no padrão de fatura Itaú.")
+        vence = pd.to_datetime(m[1], dayfirst=True).date()
+        fecha = pd.to_datetime(emissao[1], dayfirst=True).date()
+        mes = vence.strftime("%Y-%m")
+        texto = "\n".join(textos)
+        total = _valor_texto(primeira, r"Total desta fatura")
+        limite = _valor_texto(texto, r"Limite total de cr[ée]dito")
+        utilizado = _valor_texto(texto, r"Limite total utilizado")
+        total_futuro = _valor_texto(texto, r"Total para pr[óo]ximas faturas")
+        if total is None:
+            raise ValueError("Total da fatura não identificado; a importação foi interrompida.")
+        for pagina, texto_pagina in zip(pdf.pages[1:], textos[1:]):
+            proxima = "Compras parceladas - próximas faturas" in texto_pagina
+            if not proxima and not re.search(r"Lan[çc]amentos: compras e saques|LUCIANE|DATA ESTABELECIMENTO", texto_pagina):
+                continue
+            # O layout Itaú tem valores à esquerda do início da segunda coluna.
+            # O divisor é obtido pelas posições reais das datas, sem cortar os valores.
+            datas_x = [w["x0"] for w in pagina.extract_words() if re.fullmatch(r"\d{2}/\d{2}", w["text"])]
+            segunda = [x for x in datas_x if x > pagina.width / 2]
+            divisor = min(segunda) - 5 if segunda else pagina.width * .575
+            for caixa in [(0, 0, divisor, pagina.height), (divisor, 0, pagina.width, pagina.height)]:
+                parte = pagina.crop(caixa).extract_text() or ""
+                for linha in parte.splitlines():
+                    item = re.match(r"^(\d{2}/\d{2}(?:/\d{4})?)\s+(.+?)\s+(-?\s*[\d.]+,\d{2})$", linha)
+                    if not item:
+                        continue
+                    data_txt, desc, valor_txt = item.groups()
+                    if normalizar(desc).startswith(("pagamento ", "saldo anterior", "total da fatura")):
+                        continue
+                    parcela = re.search(r"\s+(\d{2})/(\d{2})$", desc)
+                    numero, quantidade = (int(parcela[1]), int(parcela[2])) if parcela else (0, 0)
+                    descricao = desc[:parcela.start()].strip() if parcela else desc.strip()
+                    referencia = mudar_mes(vence, 1 if proxima else 0)
+                    primeira_parcela = mudar_mes(referencia, -max(0, numero - 1))
+                    ano_compra = primeira_parcela.year if numero else vence.year
+                    data_compra = pd.to_datetime(data_txt if len(data_txt) > 5 else data_txt + f"/{ano_compra}", dayfirst=True).date()
+                    teto = primeira_parcela if numero else fecha
+                    if len(data_txt) == 5 and data_compra > teto:
+                        data_compra = data_compra.replace(year=data_compra.year - 1)
+                    valor = _dinheiro(valor_txt)
+                    meses = range(numero, quantidade + 1) if proxima and numero else [numero]
+                    for numero_mes in meses:
+                        mes_item = mudar_mes(vence.replace(day=1), 1 + numero_mes - numero).strftime("%Y-%m") if proxima else mes
+                        descricao_item = f"{descricao} ({numero_mes}/{quantidade})" if quantidade else descricao
+                        chave = f"{mes_item}|{numero_mes}|{quantidade}|{len(futuros) if proxima else len(atuais)}"
+                        registro = dict(id_transacao=gerar_hash_transacao(data_compra.isoformat(), descricao_item, abs(valor), cartao, chave),
+                            data=data_compra.isoformat(), mes_ref=competencia_fatura(mes_item), mes_fatura=mes_item, conta=cartao,
+                            titular=titular, descricao=descricao_item, valor=abs(valor), tipo="Receita" if valor < 0 else "Despesa",
+                            categoria="A Classificar", subcategoria="Geral", arquivo_origem=arquivo,
+                            origem_importacao="PDF Itaú", conta_origem=cartao, parcela_atual=str(numero_mes) if quantidade else "",
+                            parcelas_total=str(quantidade) if quantidade else "", status_conciliacao="Previsto" if proxima else "Conciliado",
+                            base_limite=mes, chave_origem=chave)
+                        (futuros if proxima else atuais).append(registro)
+    atual = pd.DataFrame(atuais)
+    futuro = pd.DataFrame(futuros, columns=atual.columns)
+    soma = round(sum(-r["valor"] if r["tipo"] == "Receita" else r["valor"] for r in atuais), 2)
+    soma_futuro = round(futuro["valor"].sum(), 2) if len(futuro) else 0.
+    if abs(soma - total) > .01:
+        raise ValueError(f"Leitura incompleta: itens somam {moeda_br(soma)}, mas o PDF informa {moeda_br(total)}. Nenhuma gravação foi feita.")
+    if total_futuro is not None and abs(soma_futuro - total_futuro) > .01:
+        raise ValueError("As parcelas futuras não conferem com o total do PDF. Revise o arquivo antes de gravar.")
+    fatura = dict(cartao=cartao, mes_fatura=mes, fechamento=fecha.isoformat(), vencimento=vence.isoformat(),
+                  total_fatura=total, limite_total=limite or 0., limite_utilizado=utilizado if utilizado is not None else total + soma_futuro,
+                  total_futuro=soma_futuro, status="Conciliada", arquivo_origem=arquivo, hash_arquivo=hashlib.sha256(conteudo).hexdigest(), mes_competencia=competencia_fatura(mes))
+    return dict(atuais=atual, futuros=futuro, fatura=fatura)
 
 
 def padronizar_importacao(df, cartoes, cartao_csv=""):

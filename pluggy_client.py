@@ -333,37 +333,43 @@ def buscar_tudo(access_token, de, ate, max_paginas=12, progresso=None):
                       "tipo": str(i.get("type") or "")} for i in lista]
     except PluggyErro:
         pass
-    progresso(0.95, "Finalizando consulta bancária…")
+    progresso(0.95, "Consultando faturas do cartão…")
+    historico = historico_faturas(mcp, transacoes, contas_por_id)
     return {"contas": saldos, "contas_por_id": contas_por_id,
             "transacoes": transacoes, "investimentos": investimentos,
             "investimentos_itens": itens_inv,
-            "faturas_banco": totais_de_fatura(mcp, saldos),
+            "faturas_banco": {mes: item["valor"] for mes, item in historico.items()
+                              if item["fonte"].startswith("Fatura do banco")},
+            "faturas_historico": historico,
             "buscado_em": time.time()}
 
 
-def totais_de_fatura(mcp, contas):
-    """Total oficial das faturas fechadas do Itaú, por mês de vencimento."""
-    totais = {}
+def historico_faturas(mcp, transacoes=None, contas_por_id=None):
+    """Histórico mensal das faturas Itaú: bills[] + pagamento registrado.
+
+    O Pluggy Passport não tem ferramenta de listar bills; o caminho é
+    ``get_credit_cards``, que traz ``bills[]`` (vencimento + totalAmount)
+    dos meses recentes. Os meses sem bill vêm do pagamento registrado
+    da fatura nas transações da conta corrente.
+    """
+    from faturas_historico import (faturas_dos_cartoes_pluggy, mesclar_historico,
+                                   pagamentos_das_transacoes_pluggy)
+    cartoes = []
     try:
-        ferramentas = mcp._chamar("tools/list", {}).get("tools") or []
-        ferramenta = next((t for t in ferramentas if "bill" in t.get("name", "").lower()
-                           and "list" in t.get("name", "").lower()), None) \
-            or next((t for t in ferramentas if "bill" in t.get("name", "").lower()), None)
-        if not ferramenta:
-            return totais
-        campos = (ferramenta.get("inputSchema") or {}).get("properties") or {}
-        campo = next((c for c in campos if "account" in c.lower()), "accountId")
-        for a in contas:
-            if a.get("type") != "CREDIT" or "ita" not in (a.get("institution") or "").lower():
-                continue
-            r = mcp.ferramenta(ferramenta["name"], {campo: a.get("id")})
-            for f in r.get("bills") or r.get("results") or r.get("creditCardBills") or []:
-                mes, valor = str(f.get("dueDate") or "")[:7], f.get("totalAmount")
-                if mes and valor is not None:
-                    totais[mes] = float(valor)
-    except (PluggyErro, ValueError, TypeError, AttributeError):
-        pass  # sem faturas do banco, o app segue com o cálculo
-    return totais
+        cartoes = mcp.ferramenta("get_credit_cards").get("creditCards") or []
+    except (PluggyErro, AttributeError):
+        pass  # sem cartões, o app segue com o cálculo local
+    return mesclar_historico(
+        faturas_dos_cartoes_pluggy(cartoes),
+        pagamentos_das_transacoes_pluggy(transacoes, contas_por_id),
+    )
+
+
+def totais_de_fatura(mcp, contas=None, transacoes=None, contas_por_id=None):
+    """Total oficial das faturas fechadas do Itaú, por mês de vencimento."""
+    return {mes: item["valor"] for mes, item in
+            historico_faturas(mcp, transacoes, contas_por_id).items()
+            if item["fonte"].startswith("Fatura do banco")}
 
 
 def resumir_saldos(dados):
@@ -386,4 +392,5 @@ def resumir_saldos(dados):
     return {"itau_corrente": itau, "bb_corrente": bb, "fatura_aberta": fatura,
             "limite": limite, "investimentos": dados.get("investimentos") or 0.0,
             "faturas_banco": dados.get("faturas_banco") or {},
+            "faturas_historico": dados.get("faturas_historico") or {},
             "contas": contas, "investimentos_itens": dados.get("investimentos_itens") or []}
