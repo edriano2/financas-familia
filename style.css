@@ -554,3 +554,11 @@ button[data-variant="segmented_control"][aria-checked="true"] {
     border-color: var(--mobills-purple) !important;
 }
 button[data-variant="segmented_control"] :is(p, span) { color: inherit !important; }
+
+/* Tela cheia no celular */
+[data-testid="stAppViewContainer"] { min-height: 100dvh; }
+.block-container { padding-top: env(safe-area-inset-top, 0px) !important; padding-bottom: calc(1.4rem + env(safe-area-inset-bottom, 0px)) !important; }
+.element-container:has(iframe[height="1"]) { position: absolute; opacity: 0; }
+/* Ícone do banco inteiro ao lado do nome */
+.mb-tx-bank-line { display: flex; align-items: center; gap: 6px; padding-top: 4px; line-height: 1.5; overflow: visible; }
+.mb-tx-bank-line img { flex: 0 0 18px; object-fit: contain; }

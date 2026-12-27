@@ -38,7 +38,8 @@ if _erros_instalacao:
 
 from bancos import nome_exibicao
 from relatorios import detalhar_dre
-from financeiro import resumo_faturas, hoje_local, preparar, resolver_cartao, nome_agrupado, ajustar_competencias, saudacao_local, grupo_conta, filtrar_conta, ultimos_gastos
+from telas_financeiras import grafico_faturas
+from financeiro import aplicar_fatura_banco, resumo_faturas, hoje_local, preparar, resolver_cartao, nome_agrupado, ajustar_competencias, saudacao_local, grupo_conta, filtrar_conta, ultimos_gastos
 from bancos import logo_banco
 from detalhes_ui import detalhes_lancamentos, detalhes_gastos
 from ptbr import entrada_moeda, mes_br, data_br
@@ -79,6 +80,15 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="collapsed",
 )
+
+st.iframe("""<script>
+const d = window.parent.document;
+function meta(n, c) { let m = d.querySelector(`meta[name="${n}"]`); if (!m) { m = d.createElement("meta"); m.name = n; d.head.appendChild(m); } m.content = c; }
+meta("viewport", "width=device-width, initial-scale=1, viewport-fit=cover");
+meta("apple-mobile-web-app-capable", "yes");
+meta("mobile-web-app-capable", "yes");
+meta("apple-mobile-web-app-status-bar-style", "default");
+</script>""", height=1)
 
 # Experiência de aplicativo em tela cheia (controles de navegação do Streamlit ocultos).
 st.markdown("""<style>
@@ -374,7 +384,7 @@ def obter_saudacao_horario() -> str:
 
 
 TELAS_VALIDAS = {
-    "inicio", "extrato", "lancar", "analises", "mais",
+    "inicio", "extrato", "analises", "mais",
     "cartoes", "metas", "categorias", "depara", "conta", "pluggy", "relatorios", "usuarios",
 }
 TELAS_DO_MENU_MAIS = {"lancar", "cartoes", "metas", "categorias", "depara", "conta", "pluggy", "relatorios", "usuarios"}
@@ -1353,19 +1363,22 @@ def renderizar_inicio(
     idx_mes = meses_disponiveis.index(mes_sel)
     mes_extenso = formatar_mes_extenso(mes_sel)
 
-    # Seletor de mês
-    c_m1, c_m2, c_m3 = st.columns([0.8, 3, 0.8])
-    with c_m1:
-        st.markdown('<span class="mb-month-nav"></span>', unsafe_allow_html=True)
-        if st.button("‹", key="home_mes_prev", disabled=(idx_mes >= len(meses_disponiveis) - 1)):
-            st.session_state["mes_sel_painel"] = meses_disponiveis[idx_mes + 1]
-            st.rerun()
-    with c_m2:
-        st.markdown(f'<div class="mb-month-label">{html.escape(mes_extenso)}</div>', unsafe_allow_html=True)
-    with c_m3:
-        if st.button("›", key="home_mes_next", disabled=(idx_mes <= 0)):
-            st.session_state["mes_sel_painel"] = meses_disponiveis[idx_mes - 1]
-            st.rerun()
+    # Filtro: abre ao tocar no nome do mês.
+    with st.popover(mes_extenso, width="stretch", icon=":material/calendar_month:"):
+        modo = st.segmented_control("Ver por", ["Mês", "Período"], default="Mês", key="home_modo") or "Mês"
+        if modo == "Mês":
+            novo = st.selectbox("Mês", meses_disponiveis, index=idx_mes, format_func=formatar_mes_extenso, filter_mode=None)
+            if novo != mes_sel:
+                st.session_state["mes_sel_painel"] = novo
+                st.rerun()
+        ano = int(mes_sel[:4])
+        ini = st.date_input("Data inicial", value=date(ano, 1, 1), format="DD/MM/YYYY", disabled=modo == "Mês", key="home_ini")
+        fim = st.date_input("Data final", value=date(ano, 12, 31), format="DD/MM/YYYY", disabled=modo == "Mês", key="home_fim")
+    periodo = modo == "Período" and ini <= fim
+    if modo == "Período" and ini > fim:
+        st.warning("A data inicial é posterior à final.")
+    if periodo:
+        mes_extenso = f"{ini:%d/%m/%Y} a {fim:%d/%m/%Y}"
 
     # Números do mês (resultado operacional, sem resgates/transferências)
     df_mes_all = df_lanc[df_lanc["mes_ref"] == mes_sel].copy()
@@ -1392,13 +1405,10 @@ def renderizar_inicio(
     meta_total = float(df_orc["limite_mensal"].sum()) if not df_orc.empty else 0.0
 
     _s = saldos() or {}
-    ano = int(mes_sel[:4])
-    d1, d2 = st.columns(2)
-    ini = d1.date_input("Data inicial", value=date(ano, 1, 1), format="DD/MM/YYYY", key=f"home_ini_{ano}")
-    fim = d2.date_input("Data final", value=date(ano, 12, 31), format="DD/MM/YYYY", key=f"home_fim_{ano}")
-    if ini > fim:
-        st.warning("A data inicial é posterior à final. Ajuste o período.")
-
+    base_res = df_lanc
+    if periodo:
+        base_res = historico_base[historico_base["data"].astype(str).str[:10].between(ini.isoformat(), fim.isoformat())]
+        df_mes_all = base_res
     def _linha(rotulo, valor, banco=None):
         logo = f'<img class="mb-bank-img-sm" src="{logo_banco(banco)}" alt=""/> ' if banco else ""
         st.markdown(f'<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0">'
@@ -1413,11 +1423,35 @@ def renderizar_inicio(
             _linha(c["banco"] + (f" · final {c['final']}" if c["final"] else ""), float(c["saldo"]), c["banco"])
         if contas:
             _linha("Total", sum(float(c["saldo"]) for c in contas))
-            st.caption("Saldo da última sincronização; não muda com o filtro de mês.")
+            with st.popover("", icon=":material/info:"):
+                st.caption("Saldo da última sincronização; não muda com o filtro de mês.")
         else:
             st.caption("Sincronize suas contas para ver os saldos.")
 
-    resumo = resumo_faturas(historico_base, df_cartoes, mes_sel, faturas=st.session_state.get("faturas_conciliadas"))
+    # Resultado: mesma regra do DRE, só com lançamentos realizados.
+    meses_res = sorted(set(base_res["mes_ref"])) if periodo else [mes_sel]
+    partes = [detalhar_dre(_realizados(base_res), df_cartoes, m, st.session_state.get("rateios_financeiros")) for m in meses_res]
+    rec_mes, desp_mes, saldo_mes = (sum(p[k] for p in partes) for k in ("renda", "despesas", "sobra"))
+
+    st.markdown(
+        f"""<div class="hero"><div class="hero-label">Resultado por Competência · {html.escape(mes_extenso)}</div>
+<div class="hero-value">{formatar_brl(saldo_mes, ocultar_valores)}</div><div class="hero-split">
+<div class="hero-chip"><small>Receitas</small><strong>{formatar_brl(rec_mes, ocultar_valores)}</strong></div>
+<div class="hero-chip"><small>Despesas</small><strong>{formatar_brl(desp_mes, ocultar_valores)}</strong></div></div>
+<div class="hero-foot">Regime de Competência</div></div>""",
+        unsafe_allow_html=True,
+    )
+
+    def _faturas(m):
+        return aplicar_fatura_banco(resumo_faturas(historico_base, df_cartoes, m, faturas=st.session_state.get("faturas_conciliadas")), _s)
+
+    if periodo:
+        meses = pd.period_range(ini, fim, freq="M").strftime("%Y-%m").tolist()[:36]
+        resumo = pd.concat([_faturas(m) for m in meses], ignore_index=True)
+        if not resumo.empty:
+            resumo = resumo[resumo["vencimento"].map(lambda v: ini <= pd.Timestamp(v).date() <= fim)]
+    else:
+        resumo = _faturas(mes_sel)
     st.markdown(f'<div class="sec-title">Faturas a pagar em {html.escape(mes_extenso)}</div>', unsafe_allow_html=True)
     with cartao():
         if resumo.empty:
@@ -1434,59 +1468,31 @@ def renderizar_inicio(
 
     st.markdown('<div class="sec-title">Investimentos</div>', unsafe_allow_html=True)
     with cartao():
-        itens = _s.get("investimentos_itens") or []
+        tipos = {"FIXED_INCOME": ("🏦", "Renda fixa"), "MUTUAL_FUND": ("📊", "Fundos"), "EQUITY": ("📈", "Ações"),
+                 "ETF": ("🧺", "ETFs"), "SECURITY": ("🛡️", "Previdência e títulos"), "COE": ("🧩", "COE")}
+        itens = [i for i in _s.get("investimentos_itens") or [] if round(float(i["valor"]), 2) != 0]
+        grupos = {}
         for i in itens:
-            _linha(nome_exibicao(i["nome"]), float(i["valor"]))
+            grupos.setdefault(tipos.get(i.get("tipo"), ("💼", "Outros")), []).append(i)
+        for (icone, grupo), lista in grupos.items():
+            with st.expander(f"{icone} {grupo} · {formatar_brl(sum(float(i['valor']) for i in lista), ocultar_valores)}"):
+                for i in lista:
+                    _linha(nome_exibicao(i["nome"]), float(i["valor"]))
         if itens or _s.get("investimentos"):
             _linha("Total investido", float(_s.get("investimentos") or 0))
         else:
             st.caption("Sem dados de investimentos na última sincronização.")
 
     st.markdown('<div class="sec-title">Evolução das faturas</div>', unsafe_allow_html=True)
-    meses_periodo = pd.period_range(ini, max(ini, fim), freq="M").strftime("%Y-%m").tolist()[:36]
-    totais = []
-    for m in meses_periodo:
-        r = resumo_faturas(historico_base, df_cartoes, m, faturas=st.session_state.get("faturas_conciliadas"))
-        totais.append(0.0 if r.empty else float(r["total"].sum()))
-    if ocultar_valores:
-        st.caption("Exiba os valores para ver o gráfico.")
-    else:
-        fig = px.bar(x=[f"{m[5:]}/{m[2:4]}" for m in meses_periodo], y=totais, color_discrete_sequence=["#123B8A"])
-        fig.update_layout(height=240, margin=dict(l=8, r=8, t=8, b=8), xaxis_title=None, yaxis_title=None,
-                          xaxis_type="category", separators=",.")
-        fig.update_traces(hovertemplate="%{x}<br>R$ %{y:,.2f}<extra></extra>")
-        st.plotly_chart(fig, width="stretch", config=PLOTLY_CONFIG, key="home_evolucao_faturas")
-        st.caption("Valor total de cada fatura por mês de vencimento.")
-
-    # Resultado: mesma regra do DRE, só com lançamentos realizados.
-    res = detalhar_dre(_realizados(df_lanc), df_cartoes, mes_sel, st.session_state.get("rateios_financeiros"))
-    rec_mes, desp_mes, saldo_mes = res["renda"], res["despesas"], res["sobra"]
-
-    st.markdown(
-        f"""<div class="hero"><div class="hero-label">Resultado por Competência · {html.escape(mes_extenso)}</div>
-<div class="hero-value">{formatar_brl(saldo_mes, ocultar_valores)}</div><div class="hero-split">
-<div class="hero-chip"><small>Receitas</small><strong>{formatar_brl(rec_mes, ocultar_valores)}</strong></div>
-<div class="hero-chip"><small>Despesas</small><strong>{formatar_brl(desp_mes, ocultar_valores)}</strong></div></div>
-<div class="hero-foot">Regime de Competência</div></div>""",
-        unsafe_allow_html=True,
-    )
+    grafico_faturas(historico_base, df_cartoes, fim.strftime("%Y-%m") if periodo else mes_sel, ocultar_valores)
 
     # Mês vazio: mensagem simples e atalho para lançar
     if df_mes_all.empty:
         st.markdown(
             f'<div class="empty-state">Nenhum lançamento em {html.escape(mes_extenso)}.<br>'
-            "Use as setas para ver outros meses.</div>",
+            "Toque no mês acima para escolher outro.</div>",
             unsafe_allow_html=True,
         )
-        if pode_editar:
-            st.button(
-                "Adicionar lançamento",
-                type="primary",
-                width="stretch",
-                key="home_vazio_lancar",
-                on_click=_definir_tela,
-                args=("lancar",),
-            )
 
     # 2. Um único aviso, só quando há algo a fazer
     if qtd_pendentes > 0 and pode_editar:
@@ -1541,6 +1547,13 @@ def renderizar_inicio(
         historico = st.session_state.get("historico_financeiro", df_lanc)
         no_periodo = historico[historico["data"].astype(str).between(ini.isoformat(), fim.isoformat())]
         df_rec_tx = ultimos_gastos(no_periodo, df_cartoes, mes_sel, origem or "Contas e cartões")
+        if periodo:
+            df_rec_tx = _realizados(base_res)
+            df_rec_tx = df_rec_tx[df_rec_tx["tipo"].eq("Despesa") & df_rec_tx["categoria"].ne("Pagamento de fatura")]
+            if origem and origem != "Contas e cartões":
+                no_cartao = df_rec_tx["conta"].map(lambda c: bool(resolver_cartao(c, df_cartoes)))
+                df_rec_tx = df_rec_tx[no_cartao if origem == "Só cartões" else ~no_cartao]
+            df_rec_tx = df_rec_tx.sort_values("data", ascending=False).head(5)
         st.caption("Últimos gastos efetivos de contas e cartões, até o mês selecionado. Parcelas futuras e pagamento de fatura ficam fora desta lista.")
         blocos_u = []
         for _, r in df_rec_tx.iterrows():
@@ -1576,8 +1589,6 @@ def _abrir_relatorio(tipo):
 def renderizar_hub_mais(eh_admin: bool):
     with st.container(key="ff_menu_mais"):
         st.markdown('<div class="hub-group">Acompanhamento financeiro</div>', unsafe_allow_html=True)
-        if _perfil_pode_editar(st.session_state.get("perfil_usuario_logado", "")):
-            st.button("Novo lançamento", icon=":material/add_circle:", key="hub_btn_lancar", width="stretch", on_click=_definir_tela, args=("lancar",))
         st.button("Cartões e faturas", icon=":material/credit_card:", key="hub_btn_cartoes", width="stretch", on_click=_definir_tela, args=("cartoes",))
         st.button("DRE · Resultado e grupos de gastos", icon=":material/account_tree:", key="hub_relatorios", width="stretch", on_click=_abrir_relatorio, args=("DRE",))
         st.button("Fluxo · Entradas e saídas", icon=":material/stacked_line_chart:", key="hub_fluxo_caixa", width="stretch", on_click=_abrir_relatorio, args=("Fluxo de Caixa",))
@@ -1847,100 +1858,6 @@ elif menu_ativo == "analises":
 
 # ==============================================================================
 # TELA 2: NOVO LANÇAMENTO RÁPIDO OU IMPORTAR ARQUIVO
-# ==============================================================================
-elif menu_ativo == "lancar":
-    modo_entrada = "Lançamento rápido"
-
-    with st.expander("➕ Cadastrar Nova Categoria ou Subcategoria rápida"):
-        nc1, nc2, nc3 = st.columns([1.3, 1.3, 1])
-        with nc1:
-            nova_cat_imp = st.text_input("Categoria", placeholder="Ex: Pets, Veículo...", key="imp_ncat")
-        with nc2:
-            nova_sub_imp = st.text_input("Subcategoria", placeholder="Ex: Ração, Veterinário...", key="imp_nsub")
-        with nc3:
-            novo_tipo_imp = st.selectbox("Tipo", ["Despesa", "Receita"], key="imp_ntipo")
-        if st.button("Adicionar Categoria/Subcategoria", key="btn_add_cat_imp"):
-            if nova_cat_imp.strip():
-                adicionar_categoria_subcategoria(nova_cat_imp, nova_sub_imp, novo_tipo_imp)
-                st.session_state["feedback_operacao"] = f"Categoria {nova_cat_imp} adicionada!"
-                st.rerun()
-            else:
-                st.warning("Informe o nome da categoria.")
-
-    if modo_entrada == "Lançamento rápido":
-        with cartao():
-            st.markdown(
-                '<div class="mb-card-header"><span class="mb-card-title">Novo Lançamento</span>'
-                '<span class="mb-card-badge">Registro Rápido</span></div>',
-                unsafe_allow_html=True,
-            )
-
-            m_c1, m_c2, m_c3 = st.columns([1, 1, 1])
-            with m_c1:
-                man_tipo = st.selectbox("Natureza", ["Despesa", "Receita"], key="man_tipo")
-            with m_c2:
-                man_valor = entrada_moeda("Valor (R$)", min_value=0.01, step=10.0, format="%.2f", key="man_valor")
-            with m_c3:
-                man_data = st.date_input("Data", value=hoje_local(), format="DD/MM/YYYY", key="man_data")
-
-            m_c4, m_c5 = st.columns([1.5, 1])
-            with m_c4:
-                man_desc = st.text_input("Descrição", placeholder="Ex: Supermercado, Pix escola...", key="man_desc")
-            with m_c5:
-                contas_sugeridas = sorted(
-                    list(
-                        {c for c in df_cartoes["cartao"].dropna().tolist() if str(c).strip()}
-                        | {c for c in df_lanc["conta"].dropna().tolist() if str(c).strip()}
-                    )
-                )
-                man_conta = st.text_input(
-                    "Conta / Cartão",
-                    value=contas_sugeridas[0] if contas_sugeridas else "Conta Itaú",
-                    key="man_conta",
-                )
-
-            m_c7, m_c8 = st.columns(2)
-            man_tit = "Família / Casa"
-            with m_c7:
-                idx_cat_padrao = (
-                    lista_categorias.index("Receitas")
-                    if (man_tipo == "Receita" and "Receitas" in lista_categorias)
-                    else 0
-                )
-                man_cat = st.selectbox("Categoria", lista_categorias, index=idx_cat_padrao, key="man_cat")
-            with m_c8:
-                subs_man = mapa_cats.get(man_cat, ["Geral"])
-                man_sub = st.selectbox("Subcategoria", subs_man, key="man_sub")
-
-            if st.button("Salvar Lançamento", type="primary", width="stretch", key="man_salvar_btn", disabled=man_valor is None):
-                if not man_desc.strip():
-                    st.warning("Informe a descrição do lançamento.")
-                else:
-                    data_str = man_data.strftime("%Y-%m-%d")
-                    mes_str = man_data.strftime("%Y-%m")
-                    df_manual = pd.DataFrame([{
-                        "id_transacao": gerar_hash_transacao(
-                            data_str, man_desc.strip(), float(man_valor), man_conta.strip(), str(datetime.now().timestamp())
-                        ),
-                        "data": data_str,
-                        "mes_ref": mes_str,
-                        "conta": man_conta.strip() or "Manual",
-                        "titular": man_tit,
-                        "descricao": man_desc.strip(),
-                        "valor": round(float(man_valor), 2),
-                        "tipo": man_tipo,
-                        "categoria": man_cat,
-                        "subcategoria": man_sub,
-                        "arquivo_origem": f"Manual ({nome_usuario_logado})",
-                    }])
-                    salvar_lancamentos(ajustar_competencias(df_manual, df_cartoes, df_faturas))
-                    st.session_state["ultimo_mes_importado"] = mes_str
-                    st.session_state["mes_sel_painel"] = mes_str
-                    st.session_state["feedback_operacao"] = "Lançamento salvo com sucesso!"
-                    st.rerun()
-
-# ==============================================================================
-# TELA 3: EXTRATO (TIMELINE + LOGOTIPO DA INSTITUIÇÃO + EXCLUSÃO/EDIÇÃO)
 # ==============================================================================
 elif menu_ativo == "extrato":
     if df_lanc.empty:

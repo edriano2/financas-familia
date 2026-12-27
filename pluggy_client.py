@@ -329,7 +329,8 @@ def buscar_tudo(access_token, de, ate, max_paginas=12, progresso=None):
         investimentos = round(sum(float(i.get("balance") or i.get("amount") or 0)
                                   for i in lista), 2)
         itens_inv = [{"nome": str(i.get("name") or i.get("type") or "Investimento"),
-                      "valor": float(i.get("balance") or i.get("amount") or 0)} for i in lista]
+                      "valor": float(i.get("balance") or i.get("amount") or 0),
+                      "tipo": str(i.get("type") or "")} for i in lista]
     except PluggyErro:
         pass
     progresso(0.95, "Finalizando consulta bancária…")

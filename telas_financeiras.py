@@ -25,8 +25,34 @@ def selecionar_mes(chave, padrao=None):
     return f"{ano:04d}-{mes:02d}"
 
 
+def grafico_faturas(historico, cartoes, mes_fim, ocultar=False):
+    """Últimas 12 faturas, no formato de colunas com linha."""
+    from sincronizacao import saldos
+    from financeiro import aplicar_fatura_banco
+    meses = [str(p) for p in pd.period_range(end=mes_fim, periods=12, freq="M")]
+    valores = []
+    for m in meses:
+        r = aplicar_fatura_banco(resumo_faturas(historico, cartoes, m, faturas=st.session_state.get("faturas_conciliadas")), saldos())
+        valores.append(0.0 if r.empty else float(r["total"].sum()))
+    topo, w = max(max(valores), 1), 96
+    pts = [(i * w + w / 2, 100 - 65 * max(v, 0) / topo) for i, v in enumerate(valores)]
+    svg = f'<polyline fill="none" stroke="#0F5C45" stroke-width="2" points="{" ".join(f"{x},{y:.0f}" for x, y in pts)}"/>'
+    for (x, y), v, m in zip(pts, valores, meses):
+        rotulo = "••••" if ocultar else brl(v)
+        svg += (f'<rect x="{x-44}" y="2" width="88" height="146" rx="14" fill="#7A9E8E" opacity=".14"/>'
+                f'<circle cx="{x}" cy="{y:.0f}" r="5" fill="#0F5C45"/>'
+                f'<text x="{x}" y="20" text-anchor="middle" font-size="12" fill="currentColor">{mes_br(m)}</text>'
+                f'<text x="{x}" y="136" text-anchor="middle" font-size="11" fill="currentColor">{rotulo}</text>')
+    # direction rtl abre a rolagem já no mês mais recente
+    st.markdown(f'<div style="overflow-x:auto;direction:rtl"><svg width="{w*12}" height="150" style="direction:ltr;display:block">{svg}</svg></div>',
+                unsafe_allow_html=True)
+
+
 def cards_faturas(lancamentos, cartoes, mes, ocultar=False):
     resumo = resumo_faturas(lancamentos, cartoes, mes, faturas=st.session_state.get("faturas_conciliadas"))
+    from sincronizacao import saldos
+    from financeiro import aplicar_fatura_banco
+    resumo = aplicar_fatura_banco(resumo, saldos())
     if resumo.empty:
         st.info("Cadastre um cartão para acompanhar suas faturas.")
         return resumo
@@ -52,6 +78,8 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
     st.subheader("Faturas e limite dos cartões")
     mes = selecionar_mes("faturas_mes")
     st.caption(f"Consulta por vencimento: {mes_br(mes)}. Os gastos pertencem ao mês anterior, {mes_br(competencia_fatura(mes))}, salvo competência já registrada. O limite inclui as parcelas futuras.")
+    st.markdown("**Últimas 12 faturas**")
+    grafico_faturas(lancamentos, cartoes, mes, ocultar)
     resumo = cards_faturas(lancamentos, cartoes, mes, ocultar)
     if resumo.empty:
         return

@@ -31,7 +31,7 @@ def logo_banco(nome):
     banco = instituicao(nome)
     if banco == "Banco do Brasil":
         try:
-            imagem = (Path(__file__).parent / "assets" / "bb.png").read_bytes()
+            imagem = (Path(__file__).parent / "bb.png").read_bytes()
         except OSError:
             # A ausência do logo na publicação não deve interromper a consulta.
             svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#F9DD16"/><text x="32" y="41" text-anchor="middle" font-family="Arial" font-size="25" font-weight="700" fill="#003399">BB</text></svg>'

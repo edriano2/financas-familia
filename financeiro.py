@@ -199,6 +199,25 @@ def itens_faturas(lancamentos, cartoes):
     return df
 
 
+def aplicar_fatura_banco(resumo, saldos, hoje=None):
+    """A fatura em aberto usa o valor informado pelo banco na última sincronização."""
+    from bancos import instituicao
+    hoje = pd.Timestamp(hoje or hoje_local())
+    valor = ((saldos or {}).get("cartao_itau") or {}).get("fatura_aberta")
+    if resumo.empty or not valor or float(valor) <= 0:
+        return resumo
+    itau = resumo.index[resumo["cartao"].map(instituicao).eq("Itaú")]
+    if len(itau) != 1:  # com vários cartões não há como saber qual é
+        return resumo
+    i = itau[0]
+    if not 0 <= (pd.Timestamp(resumo.at[i, "vencimento"]) - hoje).days < 31:
+        return resumo
+    resumo = resumo.copy()
+    resumo.loc[i, ["total", "a_pagar"]] = float(valor)
+    resumo.loc[i, "status"] = "aberta, valor do banco"
+    return resumo
+
+
 def resumo_faturas(lancamentos, cartoes, mes, hoje=None, faturas=None):
     hoje = hoje or hoje_local()
     df = itens_faturas(lancamentos, cartoes)

@@ -39,7 +39,7 @@ def tela_editar_lancamento(visiveis, todos, mapa, rateios, ocultar=False, tid=No
     with st.expander("Cadastrar nova categoria ou subcategoria", icon=":material/add_circle:"):
         modo_novo = st.segmented_control("Cadastro", ["Nova categoria", "Nova subcategoria"], default="Nova categoria", key=f"cad_modo_{tid}")
         if modo_novo == "Nova subcategoria":
-            cat_nova = st.selectbox("Categoria da subcategoria", list(mapa), key=f"cad_categoria_pai_{tid}")
+            cat_nova = st.selectbox("Categoria da subcategoria", list(mapa), index=list(mapa).index(atual_cat), key=f"cad_categoria_pai_{tid}", filter_mode=None)
         else:
             cat_nova = st.text_input("Nome da nova categoria", key=f"cad_categoria_{tid}")
         sub_nova = st.text_input("Nome da subcategoria", value="Geral" if modo_novo != "Nova subcategoria" else "", key=f"cad_subcategoria_{tid}")
@@ -115,10 +115,10 @@ def tela_editar_lancamento(visiveis, todos, mapa, rateios, ocultar=False, tid=No
             return
         cats = list(mapa)
         atual = str(transacao["categoria"])
-        cat = st.selectbox("Categoria", cats, index=cats.index(atual) if atual in cats else 0, key=f"edit_categoria_{tid}")
+        cat = st.selectbox("Categoria", cats, index=cats.index(atual) if atual in cats else 0, key=f"edit_categoria_{tid}", filter_mode=None)
         subs = mapa[cat]
         sub_atual = str(transacao["subcategoria"])
-        sub = st.selectbox("Subcategoria", subs, index=subs.index(sub_atual) if sub_atual in subs else 0, key=f"edit_subcategoria_{tid}_{cat}")
+        sub = st.selectbox("Subcategoria", subs, index=subs.index(sub_atual) if sub_atual in subs else 0, key=f"edit_subcategoria_{tid}_{cat}", filter_mode=None)
         aprender = st.checkbox("Criar uma regra para compras com descrição igual", key=f"aprender_{tid}")
         if st.button("Salvar categoria e subcategoria", key="salvar_categoria_lancamento", type="primary"):
             df = todos.copy()
