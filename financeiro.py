@@ -199,22 +199,36 @@ def itens_faturas(lancamentos, cartoes):
     return df
 
 
-def aplicar_fatura_banco(resumo, saldos, hoje=None):
-    """A fatura em aberto usa o valor informado pelo banco na última sincronização."""
+def aplicar_fatura_banco(resumo, saldos, hoje=None, lancamentos=None, oficiais=None):
+    """Valor oficial: informado na tela > fatura fechada do banco > fatura aberta do banco."""
     from bancos import instituicao
-    hoje = pd.Timestamp(hoje or hoje_local())
-    valor = ((saldos or {}).get("cartao_itau") or {}).get("fatura_aberta")
-    if resumo.empty or not valor or float(valor) <= 0:
+    if resumo.empty:
         return resumo
     itau = resumo.index[resumo["cartao"].map(instituicao).eq("Itaú")]
     if len(itau) != 1:  # com vários cartões não há como saber qual é
         return resumo
-    i = itau[0]
-    if not 0 <= (pd.Timestamp(resumo.at[i, "vencimento"]) - hoje).days < 31:
-        return resumo
+    i, saldos = itau[0], saldos or {}
+    hoje = pd.Timestamp(hoje or hoje_local())
+    vence = pd.Timestamp(resumo.at[i, "vencimento"])
+    mes = f"{vence:%Y-%m}"
+    informado = (oficiais or {}).get(mes)
+    fechado = (saldos.get("faturas_banco") or {}).get(mes)
+    aberto = (saldos.get("cartao_itau") or {}).get("fatura_aberta")
+    if informado is None and fechado is None:
+        if not aberto or float(aberto) <= 0 or not 0 <= (vence - hoje).days < 31:
+            return resumo
+        valor, status, pago = float(aberto), "aberta, valor do banco", False
+    else:
+        valor, status, pago = float(informado if informado is not None else fechado), "valor oficial", False
+        if lancamentos is not None and not lancamentos.empty:
+            datas = pd.to_datetime(lancamentos["data"], errors="coerce")
+            pago = bool((lancamentos["tipo"].eq("Despesa")
+                         & (pd.to_numeric(lancamentos["valor"], errors="coerce").abs() - valor).abs().lt(0.01)
+                         & datas.between(vence - pd.Timedelta(days=10), vence + pd.Timedelta(days=20))).any())
     resumo = resumo.copy()
-    resumo.loc[i, ["total", "a_pagar"]] = float(valor)
-    resumo.loc[i, "status"] = "aberta, valor do banco"
+    resumo.loc[i, "total"] = valor
+    resumo.loc[i, "a_pagar"] = 0.0 if pago else (valor if status.startswith("aberta") else max(valor - float(resumo.at[i, "pago"] if "pago" in resumo else 0), 0.0))
+    resumo.loc[i, "status"] = "Paga" if pago else status
     return resumo
 
 

@@ -337,7 +337,33 @@ def buscar_tudo(access_token, de, ate, max_paginas=12, progresso=None):
     return {"contas": saldos, "contas_por_id": contas_por_id,
             "transacoes": transacoes, "investimentos": investimentos,
             "investimentos_itens": itens_inv,
+            "faturas_banco": totais_de_fatura(mcp, saldos),
             "buscado_em": time.time()}
+
+
+def totais_de_fatura(mcp, contas):
+    """Total oficial das faturas fechadas do Itaú, por mês de vencimento."""
+    totais = {}
+    try:
+        ferramentas = mcp._chamar("tools/list", {}).get("tools") or []
+        ferramenta = next((t for t in ferramentas if "bill" in t.get("name", "").lower()
+                           and "list" in t.get("name", "").lower()), None) \
+            or next((t for t in ferramentas if "bill" in t.get("name", "").lower()), None)
+        if not ferramenta:
+            return totais
+        campos = (ferramenta.get("inputSchema") or {}).get("properties") or {}
+        campo = next((c for c in campos if "account" in c.lower()), "accountId")
+        for a in contas:
+            if a.get("type") != "CREDIT" or "ita" not in (a.get("institution") or "").lower():
+                continue
+            r = mcp.ferramenta(ferramenta["name"], {campo: a.get("id")})
+            for f in r.get("bills") or r.get("results") or r.get("creditCardBills") or []:
+                mes, valor = str(f.get("dueDate") or "")[:7], f.get("totalAmount")
+                if mes and valor is not None:
+                    totais[mes] = float(valor)
+    except (PluggyErro, ValueError, TypeError, AttributeError):
+        pass  # sem faturas do banco, o app segue com o cálculo
+    return totais
 
 
 def resumir_saldos(dados):
@@ -359,4 +385,5 @@ def resumir_saldos(dados):
                 itau += saldo
     return {"itau_corrente": itau, "bb_corrente": bb, "fatura_aberta": fatura,
             "limite": limite, "investimentos": dados.get("investimentos") or 0.0,
+            "faturas_banco": dados.get("faturas_banco") or {},
             "contas": contas, "investimentos_itens": dados.get("investimentos_itens") or []}

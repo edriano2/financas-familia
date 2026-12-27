@@ -39,6 +39,7 @@ if _erros_instalacao:
 from bancos import nome_exibicao
 from relatorios import detalhar_dre
 from telas_financeiras import grafico_faturas
+from sincronizacao import faturas_oficiais
 from financeiro import aplicar_fatura_banco, resumo_faturas, hoje_local, preparar, resolver_cartao, nome_agrupado, ajustar_competencias, saudacao_local, grupo_conta, filtrar_conta, ultimos_gastos
 from bancos import logo_banco
 from detalhes_ui import detalhes_lancamentos, detalhes_gastos
@@ -88,6 +89,14 @@ meta("viewport", "width=device-width, initial-scale=1, viewport-fit=cover");
 meta("apple-mobile-web-app-capable", "yes");
 meta("mobile-web-app-capable", "yes");
 meta("apple-mobile-web-app-status-bar-style", "default");
+const num = ["login_pwd_input","adm_senha","adm_conf","adm_codigo","rec_codigo","rec_nova","rec_conf"].map(k => `.st-key-${k} input`).join(",");
+const sem = ["stSelectbox","stMultiSelect","stDateInput"].map(t => `[data-testid="${t}"] input`).join(",");
+function teclado() {
+  d.querySelectorAll(num).forEach(i => i.setAttribute("inputmode", "numeric"));
+  d.querySelectorAll(sem).forEach(i => i.setAttribute("inputmode", "none"));
+}
+teclado();
+new MutationObserver(teclado).observe(d.body, {childList: true, subtree: true});
 </script>""", height=1)
 
 # Experiência de aplicativo em tela cheia (controles de navegação do Streamlit ocultos).
@@ -847,7 +856,7 @@ def renderizar_bloco_grafico_mobills(
                     if escolhido and st.session_state.get(contexto + "_ultimo_ponto") != escolhido:
                         st.session_state[chave] = escolhido
                         st.session_state[contexto + "_ultimo_ponto"] = escolhido
-                selecionado = st.selectbox("Ver lançamentos de", opcoes, index=None, placeholder="Escolha uma categoria ou conta", key=chave)
+                selecionado = st.selectbox("Ver lançamentos de", opcoes, index=None, placeholder="Escolha uma categoria ou conta", key=chave, filter_mode=None)
                 if selecionado:
                     detalhes_lancamentos(df_grafico[df_grafico[col_grp].eq(selecionado)], contexto + "_" + selecionado, ocultar_valores)
 
@@ -998,7 +1007,7 @@ def renderizar_secao_cartoes(
                     else (inferir_instituicao_por_nome(novo_cartao_nome) if novo_cartao_nome.strip() else "Itaú")
                 )
                 idx_inst = LISTA_INSTITUICOES.index(inst_init) if inst_init in LISTA_INSTITUICOES else 0
-                nova_cc_inst = st.selectbox("Instituição Financeira", LISTA_INSTITUICOES, index=idx_inst, key="cfg_add_cc_inst")
+                nova_cc_inst = st.selectbox("Instituição Financeira", LISTA_INSTITUICOES, index=idx_inst, key="cfg_add_cc_inst", filter_mode=None)
 
             cc4, cc5, cc6 = st.columns([1.2, 0.8, 0.8])
             novo_cc_tit = str(row_ed_c["titular"]) if em_edicao_c else "Família / Casa"
@@ -1111,12 +1120,12 @@ def renderizar_secao_metas(
             with oc1:
                 cat_init = str(row_ed_o["categoria"]).strip() if em_edicao_o else lista_categorias[0]
                 idx_cat_o = lista_categorias.index(cat_init) if cat_init in lista_categorias else 0
-                orc_cat_sel = st.selectbox("Categoria", lista_categorias, index=idx_cat_o, key="cfg_orc_cat")
+                orc_cat_sel = st.selectbox("Categoria", lista_categorias, index=idx_cat_o, key="cfg_orc_cat", filter_mode=None)
             with oc2:
                 subs_o = mapa_cats.get(orc_cat_sel, ["Geral"])
                 sub_init = str(row_ed_o.get("subcategoria", "Geral") or "Geral").strip() if em_edicao_o else subs_o[0]
                 idx_sub_o = subs_o.index(sub_init) if sub_init in subs_o else 0
-                orc_sub_sel = st.selectbox("Subcategoria", subs_o, index=idx_sub_o, key="cfg_orc_sub")
+                orc_sub_sel = st.selectbox("Subcategoria", subs_o, index=idx_sub_o, key="cfg_orc_sub", filter_mode=None)
             with oc3:
                 lim_o_init = float(row_ed_o["limite_mensal"]) if em_edicao_o else 1000.0
                 orc_lim_val = entrada_moeda("Limite Mensal (R$)", min_value=0.0, value=lim_o_init, step=100.0, format="%.2f", key="cfg_orc_lim")
@@ -1171,7 +1180,7 @@ def renderizar_secao_categorias(
                     "Filtrar por natureza",
                     ["Todas", "Despesa", "Receita"],
                     key="cfg_filtro_cat_tipo",
-                )
+                 filter_mode=None)
 
             if filtro_cat_txt:
                 mask_txt = (
@@ -1250,7 +1259,7 @@ def renderizar_secao_categorias(
                 tipos_cat = ["Despesa", "Receita"]
                 t_init = str(row_ed_ct.get("tipo", "Despesa") or "Despesa").strip() if em_edicao_ct else "Despesa"
                 idx_tp = tipos_cat.index(t_init) if t_init in tipos_cat else 0
-                tipo_novo = st.selectbox("Natureza", tipos_cat, index=idx_tp, key="cfg_natureza_nova")
+                tipo_novo = st.selectbox("Natureza", tipos_cat, index=idx_tp, key="cfg_natureza_nova", filter_mode=None)
 
             b_ct1, b_ct2 = st.columns([2, 1]) if em_edicao_ct else [st.container(), None]
             with b_ct1:
@@ -1443,7 +1452,8 @@ def renderizar_inicio(
     )
 
     def _faturas(m):
-        return aplicar_fatura_banco(resumo_faturas(historico_base, df_cartoes, m, faturas=st.session_state.get("faturas_conciliadas")), _s)
+        return aplicar_fatura_banco(resumo_faturas(historico_base, df_cartoes, m, faturas=st.session_state.get("faturas_conciliadas")), _s,
+                                    lancamentos=historico_base, oficiais=faturas_oficiais())
 
     if periodo:
         meses = pd.period_range(ini, fim, freq="M").strftime("%Y-%m").tolist()[:36]
@@ -1758,7 +1768,7 @@ elif menu_ativo == "analises":
     titulo_competencia()
     titular_sel = "Todos"
     opcoes_conta = ["Todas"] + sorted({grupo_conta(c, df_cartoes) for c in df_lanc["conta"].dropna() if str(c).strip()})
-    conta_sel = st.selectbox("Conta / Cartão", opcoes_conta, key="pill_filtro_conta")
+    conta_sel = st.selectbox("Conta / Cartão", opcoes_conta, key="pill_filtro_conta", filter_mode=None)
 
     ocultar_nao_operacional = st.toggle(
         "🔒 Ocultar Resgates de Aplicação (Cofrinho) e Transferências no resultado",
@@ -1867,8 +1877,8 @@ elif menu_ativo == "extrato":
         busca = st.text_input("Buscar lançamento", placeholder="Ex: Supermercado, Uber...", key="ext_filtro_busca")
         with st.popover("Filtros do extrato", icon=":material/filter_list:", width="stretch"):
             filtro_mes_ext = st.selectbox("Mês", ["Todos"] + sorted(df_lanc["mes_ref"].unique().tolist(), reverse=True),
-                                        key="ext_filtro_mes", format_func=lambda m: m if m == "Todos" else mes_br(m))
-            filtro_cat_ext = st.selectbox("Categoria", ["Todas"] + sorted(df_lanc["categoria"].unique().tolist()), key="ext_filtro_categoria")
+                                        key="ext_filtro_mes", format_func=lambda m: m if m == "Todos" else mes_br(m), filter_mode=None)
+            filtro_cat_ext = st.selectbox("Categoria", ["Todas"] + sorted(df_lanc["categoria"].unique().tolist()), key="ext_filtro_categoria", filter_mode=None)
 
         df_view = df_lanc.sort_values(["data", "id_transacao"], ascending=[False, False]).copy()
         if busca.strip():
@@ -2009,7 +2019,7 @@ elif menu_ativo == "usuarios":
                     ["Administrador", "Membro", "Visualizador"],
                     index=2,
                     key="adm_u_perfil",
-                )
+                 filter_mode=None)
 
             if st.button("Cadastrar Usuário", type="primary", width="stretch", key="adm_btn_criar_usr"):
                 u_login = adm_novo_usr.strip().lower().replace(" ", "")
@@ -2064,7 +2074,7 @@ elif menu_ativo == "usuarios":
                             index=idx_p,
                             key=f"adm_ed_perf_{usr_id}",
                             disabled=eh_ultimo_admin,
-                        )
+                         filter_mode=None)
                     with ed_u2:
                         nova_s_reset = st.text_input(
                             "Redefinir Senha (opcional)",
@@ -2079,7 +2089,7 @@ elif menu_ativo == "usuarios":
                             index=0 if ativo_u.lower() == "sim" else 1,
                             key=f"adm_ed_ativo_{usr_id}",
                             disabled=eh_ultimo_admin,
-                        )
+                         filter_mode=None)
 
                     b_u1, b_u2 = st.columns([1.5, 1])
                     with b_u1:

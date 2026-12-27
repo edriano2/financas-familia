@@ -44,13 +44,13 @@ def detalhes_gastos(df, cartoes, contexto, ocultar=False):
     from financeiro import grupo_conta
     if df.empty:
         return
-    escolha = st.selectbox("Detalhar por", ["Categoria", "Conta / cartão"], key=contexto + "_por")
+    escolha = st.selectbox("Detalhar por", ["Categoria", "Conta / cartão"], key=contexto + "_por", filter_mode=None)
     campo = "categoria" if escolha == "Categoria" else "_grupo_conta"
     dados = df.copy()
     dados["_grupo_conta"] = dados["conta"].map(lambda c: grupo_conta(c, cartoes))
     opcoes = sorted(dados[campo].dropna().unique().tolist())
     preferido = "A Classificar" if "A Classificar" in opcoes else opcoes[0]
-    categoria = st.selectbox("Categoria ou conta", opcoes, index=opcoes.index(preferido), key=contexto + "_filtro")
+    categoria = st.selectbox("Categoria ou conta", opcoes, index=opcoes.index(preferido), key=contexto + "_filtro", filter_mode=None)
     recorte = dados[dados[campo].eq(categoria)]
     st.markdown(f"**{categoria} · {moeda_br(recorte['valor'].sum(), ocultar)}**")
     detalhes_lancamentos(recorte, contexto + "_" + categoria, ocultar)

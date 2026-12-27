@@ -19,20 +19,20 @@ def selecionar_mes(chave, padrao=None):
     ano_padrao, mes_padrao = map(int, padrao.split("-"))
     nomes = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
     with st.container(horizontal=True):
-        mes = st.selectbox("Mês", range(1, 13), index=mes_padrao - 1, format_func=lambda m: nomes[m-1], key=chave + "_mes")
+        mes = st.selectbox("Mês", range(1, 13), index=mes_padrao - 1, format_func=lambda m: nomes[m-1], key=chave + "_mes", filter_mode=None)
         anos = list(range(min(2020, ano_padrao), max(hoje.year + 6, ano_padrao + 1)))
-        ano = st.selectbox("Ano", anos, index=anos.index(ano_padrao), key=chave + "_ano")
+        ano = st.selectbox("Ano", anos, index=anos.index(ano_padrao), key=chave + "_ano", filter_mode=None)
     return f"{ano:04d}-{mes:02d}"
 
 
 def grafico_faturas(historico, cartoes, mes_fim, ocultar=False):
     """Últimas 12 faturas, no formato de colunas com linha."""
-    from sincronizacao import saldos
+    from sincronizacao import saldos, faturas_oficiais
     from financeiro import aplicar_fatura_banco
     meses = [str(p) for p in pd.period_range(end=mes_fim, periods=12, freq="M")]
     valores = []
     for m in meses:
-        r = aplicar_fatura_banco(resumo_faturas(historico, cartoes, m, faturas=st.session_state.get("faturas_conciliadas")), saldos())
+        r = aplicar_fatura_banco(resumo_faturas(historico, cartoes, m, faturas=st.session_state.get("faturas_conciliadas")), saldos(), lancamentos=historico, oficiais=faturas_oficiais())
         valores.append(0.0 if r.empty else float(r["total"].sum()))
     topo, w = max(max(valores), 1), 96
     pts = [(i * w + w / 2, 100 - 65 * max(v, 0) / topo) for i, v in enumerate(valores)]
@@ -50,9 +50,9 @@ def grafico_faturas(historico, cartoes, mes_fim, ocultar=False):
 
 def cards_faturas(lancamentos, cartoes, mes, ocultar=False):
     resumo = resumo_faturas(lancamentos, cartoes, mes, faturas=st.session_state.get("faturas_conciliadas"))
-    from sincronizacao import saldos
+    from sincronizacao import saldos, faturas_oficiais
     from financeiro import aplicar_fatura_banco
-    resumo = aplicar_fatura_banco(resumo, saldos())
+    resumo = aplicar_fatura_banco(resumo, saldos(), lancamentos=lancamentos, oficiais=faturas_oficiais())
     if resumo.empty:
         st.info("Cadastre um cartão para acompanhar suas faturas.")
         return resumo
@@ -81,6 +81,22 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
     st.markdown("**Últimas 12 faturas**")
     grafico_faturas(lancamentos, cartoes, mes, ocultar)
     resumo = cards_faturas(lancamentos, cartoes, mes, ocultar)
+    from sincronizacao import faturas_oficiais, saldos
+    if not saldos().get("faturas_banco"):
+        st.caption("O banco ainda não enviou o total das faturas fechadas. Sincronize ou informe o valor abaixo.")
+    if pode_editar:
+        with st.expander("Corrigir o total oficial desta fatura"):
+            oficiais = faturas_oficiais()
+            valor = st.number_input(f"Total no app do Itaú, vencimento {mes_br(mes)} (0 = automático)", min_value=0.0,
+                                    value=float(oficiais.get(mes, 0.0)), step=0.01, format="%.2f", key=f"oficial_{mes}")
+            if st.button("Salvar total", key=f"oficial_salvar_{mes}"):
+                import json
+                import sqlite_services as db
+                oficiais.pop(mes, None)
+                if valor > 0:
+                    oficiais[mes] = round(valor, 2)
+                db.meta_definir("faturas_oficiais", json.dumps(oficiais))
+                st.rerun()
     if resumo.empty:
         return
     st.metric("Total de faturas a pagar neste mês", brl(resumo["a_pagar"].sum(), ocultar))
@@ -90,9 +106,9 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
         st.info("Master Itaú usa um limite compartilhado: o maior limite cadastrado. Ajuste o cadastro se o banco informar outro limite. O primeiro cadastro do grupo define fechamento e vencimento.")
     if pode_editar:
         with st.expander("Registrar compra, estorno ou pagamento"):
-            acao = st.selectbox("Operação", ["Compra no cartão", "Estorno no cartão", "Pagamento de fatura"])
+            acao = st.selectbox("Operação", ["Compra no cartão", "Estorno no cartão", "Pagamento de fatura"], filter_mode=None)
             with st.form("movimento_cartao", clear_on_submit=True):
-                nome = st.selectbox("Cartão", configs["cartao"].tolist(), format_func=nome_exibicao)
+                nome = st.selectbox("Cartão", configs["cartao"].tolist(), format_func=nome_exibicao, filter_mode=None)
                 valor = entrada_moeda("Valor total (R$)", min_value=0.01, step=1., format="%.2f")
                 data = st.date_input("Data da operação", value=hoje_local(), format="DD/MM/YYYY")
                 titular = "Família / Casa"
@@ -100,7 +116,7 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
                 if acao == "Pagamento de fatura":
                     from financeiro import nome_agrupado, grupo_conta
                     contas = sorted({nome_agrupado(c) for c in lancamentos.get("conta", []) if not resolver_cartao(c, cartoes)})
-                    conta = st.selectbox("Conta bancária de saída", contas or ["Conta Itaú"], format_func=lambda c: grupo_conta(c, cartoes))
+                    conta = st.selectbox("Conta bancária de saída", contas or ["Conta Itaú"], format_func=lambda c: grupo_conta(c, cartoes), filter_mode=None)
                     mes_alvo = st.text_input("Fatura paga (MM/AAAA)", value=mes_br(mes))
                     st.caption("Registra a saída da conta e recompõe o limite. Se o débito já foi sincronizado, vincule o registro existente abaixo para evitar duplicidade.")
                 else:
@@ -147,8 +163,8 @@ def tela_faturas(lancamentos, cartoes, titulares, salvar, pode_editar=True, ocul
             else:
                 from sqlite_services import reescrever_lancamentos
                 with st.form("vinculo_pagamento"):
-                    idx = st.selectbox("Lançamento existente", candidatos.index.tolist(), format_func=lambda i: f"{data_br(candidatos.loc[i, 'data'])} · {candidatos.loc[i, 'conta']} · {candidatos.loc[i, 'descricao']} · {brl(candidatos.loc[i, 'valor'], ocultar)}")
-                    cartao = st.selectbox("Cartão pago", configs["cartao"].tolist(), format_func=nome_exibicao)
+                    idx = st.selectbox("Lançamento existente", candidatos.index.tolist(), format_func=lambda i: f"{data_br(candidatos.loc[i, 'data'])} · {candidatos.loc[i, 'conta']} · {candidatos.loc[i, 'descricao']} · {brl(candidatos.loc[i, 'valor'], ocultar)}", filter_mode=None)
+                    cartao = st.selectbox("Cartão pago", configs["cartao"].tolist(), format_func=nome_exibicao, filter_mode=None)
                     competencia = st.text_input("Mês de vencimento (MM/AAAA)", value=mes_br(mes))
                     vincular = st.form_submit_button("Vincular pagamento")
                 if vincular:

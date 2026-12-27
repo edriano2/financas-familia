@@ -27,7 +27,7 @@ def tela_editar_lancamento(visiveis, todos, mapa, rateios, ocultar=False, tid=No
         r = visiveis[visiveis["id_transacao"].astype(str).eq(tid)].iloc[0]
         return f"{data_br(r['data'])} · {r['descricao']} · {brl(r['valor'], ocultar)}"
     if tid is None:
-        tid = st.selectbox("Lançamento para editar ou dividir", opcoes, format_func=rotulo, key="editar_lancamento_id")
+        tid = st.selectbox("Lançamento para editar ou dividir", opcoes, format_func=rotulo, key="editar_lancamento_id", filter_mode=None)
     if st.session_state.get("edicao_lancamento_atual") != tid:
         st.session_state["acao_editar_lancamento"] = "Categoria"
         st.session_state["edicao_lancamento_atual"] = tid
@@ -226,7 +226,7 @@ def tela_depara(regras, lancamentos, mapa, pode_editar=True, ocultar=False):
                 st.caption("As sugestões aparecem quando pelo menos duas operações com a mesma descrição e conta recebem a mesma classificação manual.")
             else:
                 st.dataframe(pd.DataFrame(sugestoes), hide_index=True, width="stretch")
-                idx = st.selectbox("Sugestão para adicionar", range(len(sugestoes)), format_func=lambda i: sugestoes[i]["palavra_chave"])
+                idx = st.selectbox("Sugestão para adicionar", range(len(sugestoes)), format_func=lambda i: sugestoes[i]["palavra_chave"], filter_mode=None)
                 if st.button("Adicionar regra sugerida", key="adicionar_sugestao_depara"):
                     salvar_regras_tabela(pd.concat([df, pd.DataFrame([sugestoes[idx]])], ignore_index=True))
                     st.session_state["feedback_operacao"] = "Regra sugerida adicionada."

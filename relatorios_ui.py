@@ -190,7 +190,7 @@ def tela_relatorios_profissional(lancamentos, cartoes, mes, ocultar=False):
                     st.session_state[contexto + "_ultimo_ponto"] = token
             st.caption("Toque em um ponto ou barra para abrir o resumo. Depois use Ver lançamentos para detalhar; no celular não é necessário dar dois toques.")
             escolhido = st.selectbox("Período para detalhar", list(range(len(serie))), index=None,
-                                    format_func=lambda i: f"{serie.iloc[i]['Período']} · {data_br(serie.iloc[i]['Início'])} a {data_br(serie.iloc[i]['Fim'])}", key=chave_periodo)
+                                    format_func=lambda i: f"{serie.iloc[i]['Período']} · {data_br(serie.iloc[i]['Início'])} a {data_br(serie.iloc[i]['Fim'])}", key=chave_periodo, filter_mode=None)
             if escolhido is not None:
                 r = serie.iloc[escolhido]
                 with st.container(border=True):
