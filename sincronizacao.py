@@ -135,24 +135,13 @@ def sincronizar(progresso=None, data_inicio=None, data_fim=None):
 
 
 def sincronizar_ao_abrir():
-    from pluggy_ui import _credenciais
-    if st.session_state.get("sincronizou") or not all(_credenciais()):
-        return
-    barra = st.progress(0, text="Iniciando sincronização dos últimos 30 dias…")
-    try:
-        def atualizar(fracao, etapa):
-            barra.progress(max(0, min(100, int(fracao * 100))), text=etapa)
-        sucesso, mensagem = sincronizar(progresso=atualizar)
-        if sucesso:
-            st.session_state["sincronizou"] = True
-            barra.progress(100, text=mensagem)
-        else:
-            barra.empty()
-            st.warning(mensagem)
-    except Exception as erro:
-        # Não marcar como concluída: o usuário poderá tentar novamente.
-        barra.empty()
-        st.warning(f"Não foi possível sincronizar agora: {erro}")
+    """Não sincroniza automaticamente durante a abertura/login.
+
+    A atualização bancária deve ser iniciada exclusivamente pelo administrador
+    em Mais > Contas e administração > Atualizar dados bancários.
+    """
+    return None
+
 
 
 def faturas_oficiais():

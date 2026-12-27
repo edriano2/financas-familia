@@ -50,7 +50,7 @@ from classificacao import aplicar_rateios
 from classificacao_ui import tela_depara, tela_editar_lancamento
 from recuperacao import admin_principal, tela_cadastro_admin, tela_recuperacao
 from pluggy_ui import concluir_conexao, secao_pluggy
-from sincronizacao import sincronizar_ao_abrir, saldos
+from sincronizacao import saldos
 from bancos import logo_banco as _logo
 from sqlite_services import (
     adicionar_categoria_subcategoria,
