@@ -69,6 +69,7 @@ def liquidar_faturas(df, cartoes, faturas=None):
     for coluna in ("cartao_fatura", "mes_fatura", "status_conciliacao"):
         if coluna not in df:
             df[coluna] = ""
+    resumos = {}  # um cálculo por mês; refeito só quando um pagamento é vinculado
     for i, r in df.sort_values("data").iterrows():
         if r["tipo"] != "Despesa" or resolver_cartao(r["conta"], cartoes) or str(df.at[i, "mes_fatura"]):
             continue
@@ -78,13 +79,16 @@ def liquidar_faturas(df, cartoes, faturas=None):
         base = data.date().replace(day=1)
         achados = []
         for mes in [mudar_mes(base, d).strftime("%Y-%m") for d in (-1, 0, 1)]:
-            for _, f in resumo_faturas(df, cartoes, mes, faturas=faturas).iterrows():
+            if mes not in resumos:
+                resumos[mes] = resumo_faturas(df, cartoes, mes, faturas=faturas)
+            for _, f in resumos[mes].iterrows():
                 dias = (data.date() - f["vencimento"]).days
                 if -10 <= dias <= 15 and f["a_pagar"] > 0 and abs(float(r["valor"]) - f["a_pagar"]) < .005:
                     achados.append((f["cartao"], mes))
         if len(achados) == 1:
             df.loc[i, ["categoria", "subcategoria", "cartao_fatura", "mes_fatura", "status_conciliacao"]] = [
                 "Pagamento de fatura", "Geral", *achados[0], "Pagamento vinculado"]
+            resumos.clear()
     return df
 
 

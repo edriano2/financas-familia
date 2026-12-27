@@ -288,6 +288,9 @@ def aplicar_plano(existentes, plano, escolhas=None):
         if c not in resultado:
             resultado[c] = ""
     alterados, incluidos, alvos = 0, 0, set()
+    # Os novos são juntados de uma só vez no fim: concatenar linha a linha
+    # deixava a primeira carga (milhares de lançamentos) lenta demais.
+    linhas_novas, ids_usados = [], set(resultado["id_transacao"].astype(str)) if "id_transacao" in resultado else set()
     for item in plano:
         destino = escolhas.get(item["numero"], item["destino"])
         if (item["revisar"] and item["numero"] not in escolhas) or destino == "PENDENTE":
@@ -330,9 +333,15 @@ def aplicar_plano(existentes, plano, escolhas=None):
             alterados += 1
         else:
             r["ids_importacao"] = str(r["id_transacao"])
-            if str(r["id_transacao"]) in set(resultado["id_transacao"].astype(str)):
+            if str(r["id_transacao"]) in ids_usados:
                 # Ocorrências iguais são distintas. A reimportação é tratada pelo plano.
-                r["id_transacao"] = hashlib.sha256((str(r["id_transacao"]) + f"|ocorrencia:{len(resultado)}").encode()).hexdigest()[:16]
-            resultado = pd.concat([resultado, pd.DataFrame([r])], ignore_index=True).fillna("") if not resultado.empty else pd.DataFrame([r]).reindex(columns=resultado.columns.union(r.keys(), sort=False), fill_value="").fillna("")
+                r["id_transacao"] = hashlib.sha256((str(r["id_transacao"]) + f"|ocorrencia:{len(resultado) + len(linhas_novas)}").encode()).hexdigest()[:16]
+            linhas_novas.append(r)
+            ids_usados.add(str(r["id_transacao"]))
             incluidos += 1
+    if linhas_novas:
+        novas = pd.DataFrame(linhas_novas)
+        colunas = resultado.columns.union(novas.columns, sort=False)
+        resultado = (novas.reindex(columns=colunas) if resultado.empty
+                     else pd.concat([resultado, novas], ignore_index=True)).fillna("")
     return resultado, incluidos, alterados

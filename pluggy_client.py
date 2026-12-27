@@ -391,10 +391,13 @@ def historico_faturas(mcp, transacoes=None, contas_por_id=None):
         for conta_id, conta in (contas_por_id or {}).items():
             if str((conta or {}).get("type") or "").upper() == "CREDIT":
                 continue
-            cursor = None
-            for _pagina in range(40):
-                args = {"accountId": conta_id, "from": inicio.isoformat(),
-                        "to": hoje.isoformat(), "pageSize": 100}
+            # O Pluggy aceita no máximo 366 dias por consulta: um ano por vez.
+            janelas = [(inicio, _date(hoje.year - 1, 12, 31)), (_date(hoje.year, 1, 1), hoje)]
+            for ini_j, fim_j in janelas:
+              cursor = None
+              for _pagina in range(40):
+                args = {"accountId": conta_id, "from": ini_j.isoformat(),
+                        "to": fim_j.isoformat(), "pageSize": 100}
                 if cursor:
                     args["cursor"] = cursor
                 r = mcp.ferramenta("search_transactions", args)
