@@ -342,27 +342,65 @@ def buscar_tudo(access_token, de, ate, max_paginas=12, progresso=None):
 
 
 def totais_de_fatura(mcp, contas):
-    """Total oficial das faturas fechadas do Itaú, por mês de vencimento."""
+    """Importa os valores oficiais das faturas de cartão disponibilizados pelo Pluggy.
+
+    O mês é agrupado pela data de vencimento; os dados são usados como fonte
+    prioritária no painel, sem estimar o valor a partir das compras quando o
+    Pluggy já disponibilizou a fatura.
+    """
     totais = {}
     try:
         ferramentas = mcp._chamar("tools/list", {}).get("tools") or []
-        ferramenta = next((t for t in ferramentas if "bill" in t.get("name", "").lower()
-                           and "list" in t.get("name", "").lower()), None) \
-            or next((t for t in ferramentas if "bill" in t.get("name", "").lower()), None)
-        if not ferramenta:
+        candidatas = [t for t in ferramentas
+                      if any(x in t.get("name", "").lower()
+                             for x in ("bill", "invoice", "statement"))]
+        # Prioriza ferramentas de listagem/consulta de faturas.
+        candidatas.sort(key=lambda t: (0 if any(x in t.get("name", "").lower()
+                                                for x in ("list", "get", "search")) else 1,
+                                       t.get("name", "")))
+        if not candidatas:
             return totais
-        campos = (ferramenta.get("inputSchema") or {}).get("properties") or {}
-        campo = next((c for c in campos if "account" in c.lower()), "accountId")
-        for a in contas:
-            if a.get("type") != "CREDIT" or "ita" not in (a.get("institution") or "").lower():
+        for conta in contas:
+            if conta.get("type") != "CREDIT":
                 continue
-            r = mcp.ferramenta(ferramenta["name"], {campo: a.get("id")})
-            for f in r.get("bills") or r.get("results") or r.get("creditCardBills") or []:
-                mes, valor = str(f.get("dueDate") or "")[:7], f.get("totalAmount")
-                if mes and valor is not None:
-                    totais[mes] = float(valor)
+            inst = (conta.get("institution") or "").lower()
+            if "ita" not in inst:
+                continue
+            for ferramenta in candidatas:
+                props = (ferramenta.get("inputSchema") or {}).get("properties") or {}
+                campo_conta = next((c for c in props if "account" in c.lower()), None)
+                args = {campo_conta: conta.get("id")} if campo_conta else {}
+                try:
+                    resposta = mcp.ferramenta(ferramenta["name"], args)
+                except PluggyErro:
+                    continue
+                if not isinstance(resposta, dict):
+                    continue
+                lista = (resposta.get("bills") or resposta.get("invoices")
+                         or resposta.get("results") or resposta.get("creditCardBills")
+                         or resposta.get("items") or [])
+                if isinstance(lista, dict):
+                    lista = lista.get("items") or lista.get("results") or []
+                if not isinstance(lista, list):
+                    continue
+                for fatura in lista:
+                    if not isinstance(fatura, dict):
+                        continue
+                    data = (fatura.get("dueDate") or fatura.get("due_date")
+                            or fatura.get("paymentDate") or fatura.get("payment_date")
+                            or fatura.get("closingDate") or fatura.get("closing_date")
+                            or fatura.get("referenceMonth") or fatura.get("reference_month"))
+                    mes = str(data or "")[:7]
+                    valor = next((fatura.get(k) for k in
+                                  ("totalAmount", "total_amount", "total", "amount", "balance", "value")
+                                  if fatura.get(k) is not None), None)
+                    if len(mes) == 7 and mes[4:5] == "-" and valor is not None:
+                        totais[mes] = round(float(valor), 2)
+                if totais:
+                    break
     except (PluggyErro, ValueError, TypeError, AttributeError):
-        pass  # sem faturas do banco, o app segue com o cálculo
+        # Falha na API de faturas não deve interromper a importação de transações.
+        return totais
     return totais
 
 

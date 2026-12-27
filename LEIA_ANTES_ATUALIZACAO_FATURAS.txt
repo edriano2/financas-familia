@@ -1,0 +1,26 @@
+ATUALIZACAO - IMPORTACAO DE FATURAS E FILTRO DE DATAS
+
+Esta versão foi preparada a partir do ZIP do projeto enviado nesta conversa.
+
+ALTERAÇÕES
+1. A consulta Pluggy procura ferramentas de faturas (bill/invoice/statement) e importa os totais oficiais por mês de vencimento quando disponibilizados pela API.
+2. Os totais oficiais recebidos são guardados no resumo bancário e usados como prioridade na tela de cartões/faturas; o cálculo pelas compras continua como alternativa quando o Pluggy não disponibiliza a fatura.
+3. A carga inicial/sincronização automática passa a consultar de 01/01 do ano corrente até hoje.
+4. Em Mais > Contas e administração há filtro Data inicial/Data final para escolher o período de atualização manual.
+5. O filtro Período da tela Inicial agora filtra os indicadores e os detalhamentos, em vez de alterar apenas parte da tela.
+
+PUBLICAÇÃO
+- Faça backup do arquivo SQLite antes do deploy.
+- Atualize os arquivos do projeto pelo conteúdo deste ZIP.
+- NÃO apague nem substitua o banco SQLite existente.
+- NÃO altere os Secrets/credenciais Pluggy.
+- Após publicar, use Mais > Contas e administração, confira o período e toque em Atualizar dados bancários.
+
+OBSERVAÇÃO SOBRE FATURAS
+A disponibilidade dos totais depende da ferramenta de faturas que o Pluggy expõe para a conta/cartão conectado e das permissões concedidas. O código tenta identificar as ferramentas bill/invoice/statement e os campos de total/vencimento. Se o Pluggy não expuser a fatura para a conexão, a tela continuará usando o cálculo pelos lançamentos importados. A validação final exige sincronização real e comparação com o app do banco.
+
+VALIDAÇÃO LOCAL
+- Compilação Python dos arquivos alterados: aprovada.
+- pytest test_financeiro.py test_conciliacao.py test_pluggy_sqlite.py: 22 aprovados.
+- Teste simulado do retorno de faturas Pluggy: total mensal interpretado corretamente.
+- Não foi possível validar chamada real à API Pluggy neste ambiente.
