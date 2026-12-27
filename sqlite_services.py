@@ -217,7 +217,9 @@ def inicializar_banco_uma_vez():
         _criar_tabelas(con)
         vazio = all(_contar(con, t) == 0 for t in TABELAS)
         if vazio:
-            _restaurar_backup_secrets(con)
+            restaurou = _restaurar_backup_secrets(con)
+            print(f"[SYNC] banco vazio na abertura; backup dos Secrets restaurado: "
+                  f"{'sim' if restaurou else 'não'}", flush=True)
             vazio = all(_contar(con, t) == 0 for t in TABELAS)
         if vazio:
             _inserir(con, "Categorias", _CATEGORIAS)

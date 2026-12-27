@@ -12,6 +12,7 @@ from datetime import date, timedelta
 
 import streamlit as st
 
+import diagnostico as diag
 import pluggy_client as pluggy
 from pluggy_importacao import converter_transacoes
 import pandas as pd
@@ -109,7 +110,11 @@ def _buscar(cartao_itau, dias=30, progresso=None, data_inicio=None, data_fim=Non
     if not client_id or not refresh:
         raise pluggy.PluggyErro("Pluggy ainda não conectado: o administrador conecta abaixo "
                                 "e cola as duas linhas nos Secrets.")
+    origem = "Secrets" if refresh == _secret("pluggy_refresh_token") else "banco local"
+    diag.log(f"token usado: {origem}")
     tokens = pluggy.renovar_token(client_id, refresh)
+    trocou = bool(tokens.get("refresh_token")) and tokens["refresh_token"] != refresh
+    diag.log(f"autorização renovada; Pluggy trocou o token: {'sim' if trocou else 'não'}")
     if tokens.get("refresh_token") and tokens["refresh_token"] != refresh:
         _guardar_token(client_id, tokens["refresh_token"])
         st.session_state["pluggy_linhas_secrets"] = (

@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 import sqlite_services as db
+import diagnostico as diag
 from classificacao import classificar_dataframe
 from conciliacao import padronizar_importacao, planejar_importacao, aplicar_plano
 from financeiro import normalizar, agrupar_cartoes, resolver_cartao, resumo_faturas, mudar_mes
@@ -88,6 +89,18 @@ def liquidar_faturas(df, cartoes, faturas=None):
 
 
 def sincronizar(progresso=None, data_inicio=None, data_fim=None):
+    """Executa a sincronização registrando início, fim e erros no log."""
+    diag.log("início")
+    try:
+        resultado = _sincronizar(progresso, data_inicio, data_fim)
+    except Exception as erro:
+        diag.falha("sincronização", erro)
+        raise
+    diag.log(f"fim: sucesso={resultado[0]}")
+    return resultado
+
+
+def _sincronizar(progresso=None, data_inicio=None, data_fim=None):
     """Retorna (sucesso, mensagem), atualizando o termômetro quando fornecido."""
     progresso = progresso or (lambda fracao, etapa: None)
     progresso(0.01, "Iniciando sincronização…")
@@ -99,6 +112,8 @@ def sincronizar(progresso=None, data_inicio=None, data_fim=None):
         return False, "A data inicial não pode ser posterior à data final."
     pacote = db.carregar_dados()
     existentes, regras, cartoes = pacote[0], pacote[3], pacote[5]
+    diag.log(f"período pedido: {data_inicio} a {data_fim}")
+    diag.resumo_banco("antes", existentes)
     configs = agrupar_cartoes(cartoes)
     itau = next((c for c in configs.get("cartao", []) if "bb" not in normalizar(c).split()), "")
     novos = _buscar(itau, data_inicio=data_inicio, data_fim=data_fim, progresso=progresso)
@@ -109,6 +124,7 @@ def sincronizar(progresso=None, data_inicio=None, data_fim=None):
     if not novos.empty:
         dados = padronizar_importacao(novos, cartoes, itau)
         dados = classificar_inteligente(classificar_dataframe(dados, regras))
+        diag.divergencias(existentes, dados)
         plano = planejar_importacao(existentes, dados, cartoes)
         usados = {p["destino"] for p in plano if p["destino"]}
         escolhas = {}
@@ -117,7 +133,9 @@ def sincronizar(progresso=None, data_inicio=None, data_fim=None):
                 livre = next((c for c in p["candidatos"] if c not in usados), "")
                 usados.add(livre)
                 escolhas[p["numero"]] = livre
-        proposta, total_novos, _ = aplicar_plano(existentes, plano, escolhas)
+        proposta, total_novos, total_vinculados = aplicar_plano(existentes, plano, escolhas)
+        diag.log(f"recebidos {len(dados)}, novos {total_novos}, vinculados a existentes "
+                 f"{total_vinculados}, dúvidas resolvidas automaticamente {len(escolhas)}")
     proposta = liquidar_faturas(classificar_inteligente(proposta), cartoes, db.carregar_faturas())
     if not proposta.empty:
         # A camada SQLite desta versão expõe reescrever_lancamentos();
@@ -129,6 +147,7 @@ def sincronizar(progresso=None, data_inicio=None, data_fim=None):
                     item["categoria"], item["subcategoria"], "Despesa"
                 )
         db.reescrever_lancamentos(proposta)
+        diag.resumo_banco("depois", db.carregar_dados()[0])
     st.cache_data.clear()
     progresso(1.0, "Sincronização concluída.")
     return True, f"Sincronização concluída de {data_inicio:%d/%m/%Y} a {data_fim:%d/%m/%Y}: {total_novos} lançamentos novos."

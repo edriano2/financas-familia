@@ -8,6 +8,8 @@ por isso o app faz a sua própria autorização no Pluggy Passport.
 """
 import base64, hashlib, json, re, secrets, time, urllib.error, urllib.parse, urllib.request
 
+import diagnostico as diag
+
 MCP = "https://mcp.passport.pluggy.ai/mcp"
 AUTH = "https://auth.passport.pluggy.ai"
 RESOURCE = "https://mcp.passport.pluggy.ai/mcp"
@@ -335,6 +337,9 @@ def buscar_tudo(access_token, de, ate, max_paginas=30, progresso=None):
             cursor = r.get("nextCursor")
             if not cursor:
                 break
+        if cursor:
+            diag.log(f"ATENÇÃO: {ini_j:%m/%Y} truncado no limite de páginas")
+    diag.resumo_pluggy(saldos, transacoes)
     progresso(0.90, "Consultando investimentos…")
     investimentos = 0.0
     itens_inv = []
@@ -346,8 +351,9 @@ def buscar_tudo(access_token, de, ate, max_paginas=30, progresso=None):
         itens_inv = [{"nome": str(i.get("name") or i.get("type") or "Investimento"),
                       "valor": float(i.get("balance") or i.get("amount") or 0),
                       "tipo": str(i.get("type") or "")} for i in lista]
-    except PluggyErro:
-        pass
+        diag.log(f"investimentos: {len(lista)} posições")
+    except PluggyErro as erro:
+        diag.falha("investimentos (o app grava zero)", erro)
     progresso(0.95, "Consultando faturas do cartão…")
     historico = historico_faturas(mcp, transacoes, contas_por_id)
     return {"contas": saldos, "contas_por_id": contas_por_id,
@@ -372,8 +378,8 @@ def historico_faturas(mcp, transacoes=None, contas_por_id=None):
     cartoes = []
     try:
         cartoes = mcp.ferramenta("get_credit_cards").get("creditCards") or []
-    except (PluggyErro, AttributeError):
-        pass  # sem cartões, o app segue com o cálculo local
+    except (PluggyErro, AttributeError) as erro:
+        diag.falha("cartões/faturas", erro)  # sem cartões, o app segue com o cálculo local
     # Pagamentos de fatura do ano todo (e do anterior), direto nas contas
     # correntes: independe do período escolhido na sincronização, então
     # jan–jun aparecem mesmo sincronizando só os últimos meses.
@@ -396,8 +402,8 @@ def historico_faturas(mcp, transacoes=None, contas_por_id=None):
                 cursor = r.get("nextCursor")
                 if not cursor:
                     break
-    except (PluggyErro, AttributeError):
-        pass
+    except (PluggyErro, AttributeError) as erro:
+        diag.falha("pagamentos de fatura", erro)
     historico = mesclar_historico(
         faturas_dos_cartoes_pluggy(cartoes),
         pagamentos_das_transacoes_pluggy(
