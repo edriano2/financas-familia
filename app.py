@@ -1389,13 +1389,8 @@ def renderizar_inicio(
     if periodo:
         mes_extenso = f"{ini:%d/%m/%Y} a {fim:%d/%m/%Y}"
 
-    # O período escolhido precisa filtrar os indicadores, gráficos e detalhamentos.
-    historico_base = st.session_state.get("historico_financeiro", df_lanc)
-    base_res = df_lanc[df_lanc["mes_ref"] == mes_sel].copy()
-    if periodo:
-        base_res = historico_base[historico_base["data"].astype(str).str[:10].between(ini.isoformat(), fim.isoformat())].copy()
-    # Números do mês/período (resultado operacional, sem resgates/transferências)
-    df_mes_all = base_res.copy()
+    # Números do mês (resultado operacional, sem resgates/transferências)
+    df_mes_all = df_lanc[df_lanc["mes_ref"] == mes_sel].copy()
     resgates_mes = 0.0
     transf_mes = 0.0
     if not df_mes_all.empty:
@@ -1419,6 +1414,10 @@ def renderizar_inicio(
     meta_total = float(df_orc["limite_mensal"].sum()) if not df_orc.empty else 0.0
 
     _s = saldos() or {}
+    base_res = df_lanc
+    if periodo:
+        base_res = historico_base[historico_base["data"].astype(str).str[:10].between(ini.isoformat(), fim.isoformat())]
+        df_mes_all = base_res
     def _linha(rotulo, valor, banco=None):
         logo = f'<img class="mb-bank-img-sm" src="{logo_banco(banco)}" alt=""/> ' if banco else ""
         st.markdown(f'<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0">'
@@ -1610,30 +1609,21 @@ def renderizar_hub_mais(eh_admin: bool):
         st.markdown('<div class="hub-group">Contas e administração</div>', unsafe_allow_html=True)
         if eh_admin:
             st.button("Acessar Pluggy · conectar banco", icon=":material/account_balance:", key="hub_btn_pluggy", width="stretch", on_click=_definir_tela, args=("pluggy",))
-            from datetime import date as _date_sync
-            _hoje_sync = _date_sync.today()
-            with st.container(border=True):
-                st.markdown("**Período para atualização bancária**")
-                _c1, _c2 = st.columns(2)
-                _data_ini_sync = _c1.date_input("Data inicial", value=_date_sync(_hoje_sync.year, 1, 1), format="DD/MM/YYYY", key="sync_data_inicio")
-                _data_fim_sync = _c2.date_input("Data final", value=_hoje_sync, format="DD/MM/YYYY", key="sync_data_fim")
-                if st.button("Atualizar dados bancários", icon=":material/sync:", key="hub_btn_atualizar_bancos", width="stretch"):
-                    from sincronizacao import sincronizar
-                    if _data_ini_sync > _data_fim_sync:
-                        st.error("A data inicial não pode ser posterior à data final.")
-                    else:
-                        barra_sync_mais = st.progress(0, text="Preparando atualização bancária…")
-                        try:
-                            def _progresso_mais(fracao, etapa):
-                                barra_sync_mais.progress(max(0, min(100, int(fracao * 100))), text=etapa)
-                            _ok_sync, _msg_sync = sincronizar(data_inicio=_data_ini_sync, data_fim=_data_fim_sync, progresso=_progresso_mais)
-                            if _ok_sync:
-                                st.success(_msg_sync)
-                                st.session_state["sincronizou"] = True
-                            else:
-                                st.warning(_msg_sync)
-                        except Exception as _erro_sync:
-                            st.error(f"Falha ao atualizar dados bancários: {_erro_sync}")
+            if st.button("Atualizar dados bancários", icon=":material/sync:", key="hub_btn_atualizar_bancos", width="stretch"):
+                from sincronizacao import sincronizar
+                with st.container(border=True):
+                    barra_sync_mais = st.progress(0, text="Preparando atualização dos últimos 30 dias…")
+                    try:
+                        def _progresso_mais(fracao, etapa):
+                            barra_sync_mais.progress(max(0, min(100, int(fracao * 100))), text=etapa)
+                        _ok_sync, _msg_sync = sincronizar(progresso=_progresso_mais)
+                        if _ok_sync:
+                            st.success(_msg_sync)
+                            st.session_state["sincronizou"] = True
+                        else:
+                            st.warning(_msg_sync)
+                    except Exception as _erro_sync:
+                        st.error(f"Falha ao atualizar dados bancários: {_erro_sync}")
             st.button("Usuários cadastrados e acessos", icon=":material/manage_accounts:", key="hub_btn_usuarios", width="stretch", on_click=_definir_tela, args=("usuarios",))
         st.button("Minha conta e senha", icon=":material/lock:", key="hub_btn_conta", width="stretch", on_click=_definir_tela, args=("conta",))
         st.markdown('<div class="hub-group">Preferências</div>', unsafe_allow_html=True)

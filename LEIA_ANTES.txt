@@ -1,14 +1,21 @@
-CORREÇÃO DE COMPATIBILIDADE — MEU FINANCEIRO
+CORREÇÃO DA SINCRONIZAÇÃO PLUGGY — VERSÃO 4
 
-O erro data_inicio ocorre quando app.py atualizado chama uma versão antiga de sincronizacao.py.
+Erro corrigido:
+buscar_tudo() got an unexpected keyword argument 'progresso'
 
-Substitua JUNTOS os três arquivos deste pacote no diretório raiz do projeto no GitHub:
-- app.py
-- sincronizacao.py
-- pluggy_ui.py
+O arquivo pluggy_client.py agora aceita o callback opcional progresso e atualiza
+as etapas da consulta bancária. Isso mantém compatibilidade com chamadas antigas
+(sem callback) e com a tela de sincronização da versão 4.
 
-Não substitua sqlite_services.py, não apague o arquivo SQLite e não altere Secrets.
+COMO APLICAR
+1. Faça uma cópia de segurança do projeto.
+2. Substitua somente pluggy_client.py pelo arquivo deste pacote.
+3. Publique o commit no GitHub e aguarde o Streamlit Cloud reiniciar.
+4. Entre no app e use Mais > Contas e administração > Atualizar dados bancários.
 
-A função sincronizar agora aceita data_inicio, data_fim e progresso. A busca Pluggy recebe o período selecionado. A inicialização apenas marca a carga inicial como pendente e não bloqueia o login; para executar a primeira carga, entre no app e use Mais > Contas e administração > Atualizar dados bancários.
+Não altere os Secrets, o SQLite ou os demais arquivos.
 
-Depois do commit, aguarde o Streamlit Cloud reiniciar e teste com o período desejado.
+VALIDAÇÃO
+- Compilação de pluggy_client.py, pluggy_ui.py, sincronizacao.py e app.py: OK.
+- test_pluggy_sqlite.py: 2 testes aprovados.
+- Testes de interface não executados: Streamlit não está instalado neste ambiente.

@@ -1,0 +1,35 @@
+MEU FINANCEIRO — PACOTE COMPLETO DE CÓDIGO
+Versão de alinhamento dos módulos (27/12/2026)
+
+OBJETIVO
+Este pacote reúne os arquivos de código da mesma versão para corrigir a incompatibilidade
+registrada nos logs do Streamlit: app.py importa faturas_oficiais de sincronizacao.py,
+mas o arquivo que estava publicado no Cloud não continha essa função.
+
+ANTES DE PUBLICAR
+1. Faça backup do banco SQLite atualmente usado pelo Streamlit Cloud.
+2. Não envie o arquivo financas.db deste pacote (ele foi deliberadamente excluído).
+3. Não substitua nem apague o banco SQLite atual.
+4. Preserve os Secrets existentes no Streamlit Cloud. Não publique secrets.toml.
+
+PUBLICAÇÃO
+1. Extraia o ZIP.
+2. Copie os arquivos e pastas de código desta pasta para a raiz do repositório
+   edriano2/financas-familia, substituindo os arquivos de mesmo nome.
+3. Mantenha o arquivo SQLite atual no local configurado em FINANCAS_DB/db_path.
+4. Faça commit de todos os arquivos de código juntos, em um único commit.
+5. Aguarde o Streamlit Cloud reiniciar e confira os logs.
+
+VALIDAÇÃO DESTA ENTREGA
+- app.py contém o import `from sincronizacao import faturas_oficiais`.
+- sincronizacao.py define faturas_oficiais() e saldos().
+- Todos os arquivos Python passaram em compileall.
+- A suíte pytest não pôde ser validada integralmente neste ambiente: Streamlit não está
+  instalado e alguns testes referenciam funções antigas ausentes no parsers.py desta base.
+
+LIMITAÇÃO IMPORTANTE
+Este pacote resolve a divergência entre versões dos módulos e o ImportError mostrado nos
+logs. Ele não comprova a importação real de transações nem a disponibilidade da ferramenta
+de faturas no Pluggy. Após publicar, execute uma sincronização controlada e confira o
+resumo de transações importadas. Não considere uma sincronização bem-sucedida se a API
+retornar erro ou zero transações quando há movimentações no período.

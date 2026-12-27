@@ -104,7 +104,7 @@ def _cadastrar_cartao_bb(contas):
     salvar_cartoes_tabela(pd.concat([cartoes, pd.DataFrame([novo])], ignore_index=True))
 
 
-def _buscar(cartao_itau, dias=None, progresso=None, data_inicio=None, data_fim=None):
+def _buscar(cartao_itau, dias=30, progresso=None):
     client_id, refresh = _credenciais()
     if not client_id or not refresh:
         raise pluggy.PluggyErro("Pluggy ainda não conectado: o administrador conecta abaixo "
@@ -117,11 +117,8 @@ def _buscar(cartao_itau, dias=None, progresso=None, data_inicio=None, data_fim=N
             f'pluggy_refresh_token = "{tokens["refresh_token"]}"')
         st.session_state["pluggy_feedback"] = ("O Pluggy trocou o refresh token: atualize "
                                               "os Secrets com a linha nova.")
-    ate = data_fim or date.today()
-    de = data_inicio or (ate - timedelta(days=dias) if dias else date(ate.year, 1, 1))
-    if de > ate:
-        raise ValueError("A data inicial não pode ser posterior à data final.")
-    dados = pluggy.buscar_tudo(tokens["access_token"], de, ate, progresso=progresso)
+    dados = pluggy.buscar_tudo(tokens["access_token"],
+                               date.today() - timedelta(days=dias), date.today(), progresso=progresso)
     meta_definir("pluggy_ultima_busca", str(time.time()))
     meta_definir("pluggy_saldos", json.dumps(pluggy.resumir_saldos(dados)))
     # Cartões são exibidos conforme a configuração vigente; não recriar Ourocard BB automaticamente.

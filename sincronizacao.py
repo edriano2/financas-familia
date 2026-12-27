@@ -150,5 +150,9 @@ def sincronizar_ao_abrir():
         st.warning(f"Não foi possível sincronizar agora: {erro}")
 
 
+def faturas_oficiais():
+    return json.loads(db.meta_obter("faturas_oficiais") or "{}")
+
+
 def saldos():
     return json.loads(db.meta_obter("pluggy_saldos") or "{}")
